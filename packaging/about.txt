@@ -1,0 +1,1 @@
+CodeVision native installation, desktop launcher, and Docker distribution packaging.

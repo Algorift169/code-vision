@@ -8,6 +8,8 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gtk
 
+from ..resources import resource_root
+
 
 class AnalyzerTheme:
     """Load the Analyzer Panel stylesheet from the shared styles directory."""
@@ -22,7 +24,7 @@ class AnalyzerTheme:
         if self.__class__._display is display and self.__class__._provider is not None:
             return
 
-        styles_directory = Path(__file__).resolve().parents[3] / "resources" / "styles"
+        styles_directory = resource_root() / "styles"
         if not styles_directory.is_dir():
             styles_directory = Path.cwd() / "resources" / "styles"
 

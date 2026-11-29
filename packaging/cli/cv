@@ -1,0 +1,39 @@
+#!/bin/sh
+
+case "${1:-}" in
+    -h|--help|--version)
+        foreground=true
+        ;;
+    *)
+        foreground=false
+        ;;
+esac
+
+if [ -n "$CODEVISION_PYTHON" ] && [ -x "$CODEVISION_PYTHON" ]; then
+    python_command="$CODEVISION_PYTHON"
+elif [ -x "${XDG_DATA_HOME:-$HOME/.local/share}/codevision/venv/bin/python" ]; then
+    python_command="${XDG_DATA_HOME:-$HOME/.local/share}/codevision/venv/bin/python"
+else
+    python_command="python3"
+fi
+
+native_root="${XDG_DATA_HOME:-$HOME/.local/share}/codevision"
+if [ -z "$CODEVISION_RESOURCE_ROOT" ] && [ -d "$native_root/resources" ]; then
+    export CODEVISION_RESOURCE_ROOT="$native_root/resources"
+fi
+
+if [ "$foreground" = true ] || [ "${CODEVISION_DOCKER:-0}" = "1" ]; then
+    exec "$python_command" -m codevision "$@"
+fi
+
+config_root="${XDG_CONFIG_HOME:-$HOME/.config}/codevision"
+mkdir -p "$config_root"
+log_file="$config_root/codevision.log"
+
+if command -v setsid >/dev/null 2>&1; then
+    nohup setsid -f "$python_command" -m codevision "$@" >>"$log_file" 2>&1 </dev/null &
+else
+    nohup "$python_command" -m codevision "$@" >>"$log_file" 2>&1 </dev/null &
+fi
+
+exit 0

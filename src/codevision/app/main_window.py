@@ -13,6 +13,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 from ..editor.editor import EditorPanel
 from ..editor.tab import EditorTabs
 from ..model import ASTNode
+from ..resources import resource_path
 from ..parser import LanguageRegistry as ParserLanguageRegistry
 from ..services.auto_save import AutoSaveSettings
 from ..services.save import SaveService
@@ -83,6 +84,7 @@ class CodeVisionWindow(Gtk.ApplicationWindow):
     def __init__(self, application: Gtk.Application) -> None:
         super().__init__(application=application)
         self.set_title("CodeVision")
+        self.set_icon_name("org.codevision.CodeVision")
         self.set_default_size(700, 400)
         self.set_size_request(1100, 700)
         self.set_name("codevision-window")
@@ -233,9 +235,7 @@ class CodeVisionWindow(Gtk.ApplicationWindow):
 
         """ The app icon is loaded from the resources/icons directory relative to the
         main_window.py file. If the icon file is not found, the app will still function"""
-        app_icon_path = (
-            Path(__file__).resolve().parents[3] / "resources" / "icons" / "cv.png"
-        )
+        app_icon_path = resource_path("icons", "cv.png")
         if app_icon_path.is_file():
             app_icon = Gtk.Image.new_from_file(str(app_icon_path))
             app_icon.set_pixel_size(24)
@@ -323,6 +323,18 @@ class CodeVisionWindow(Gtk.ApplicationWindow):
         self.view_menu._update_state()
         self.connect("close-request", self._on_close_request)
         self._enable_edge_resize()
+        initial_target = getattr(application, "initial_target", None)
+        if initial_target is not None:
+            GLib.idle_add(self.open_initial_target, Path(initial_target))
+
+    def open_initial_target(self, target: Path) -> bool:
+        resolved = target.expanduser().resolve()
+        if resolved.is_dir():
+            self.project_explorer._set_project_folder(resolved)
+        elif resolved.is_file():
+            self.project_explorer._set_project_folder(resolved.parent)
+            self._open_file(resolved)
+        return GLib.SOURCE_REMOVE
 
     def close_all_menus(self, except_menu: object | None = None) -> bool:
         closed = False
@@ -871,9 +883,7 @@ layout after exiting focus mode. The view menu is updated after
         dialog.set_version("0.1.0")
         dialog.set_comments("Code analysis and visualization workspace")
         dialog.set_website("https://github.com/Algorift169/code-vision")
-        icon = Gtk.Image.new_from_file(
-            str(Path(__file__).resolve().parents[3] / "resources" / "icons" / "cv.png")
-        )
+        icon = Gtk.Image.new_from_file(str(resource_path("icons", "cv.png")))
         """FIXED: the About dialog ow passes the image’s paintable to Gtk.
         AboutDialog.set_logo() instead of passing the Gtk.Image widget."""
         dialog.set_logo(icon.get_paintable())
@@ -1865,7 +1875,7 @@ layout after exiting focus mode. The view menu is updated after
         if display is None:
             return
 
-        styles_dir = Path(__file__).resolve().parents[3] / "resources" / "styles"
+        styles_dir = resource_path("styles")
         if not styles_dir.is_dir():
             styles_dir = Path.cwd() / "resources" / "styles"
 

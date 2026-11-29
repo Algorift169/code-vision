@@ -47,6 +47,7 @@ dev = [
 
 
 [project.scripts]
+cv = "codevision.main:main"
 codevision = "codevision.main:main"
 
 

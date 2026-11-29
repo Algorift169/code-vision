@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CodeVision
+Comment=Code analysis and visualization workspace
+Exec=cv %F
+Icon=org.codevision.CodeVision
+Terminal=false
+Categories=Development;IDE;
+StartupNotify=true
+MimeType=text/plain;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -43,8 +44,35 @@ def _configure_display_backend() -> None:
         os.environ["GDK_BACKEND"] = "x11"
 
 
-def main() -> int:
-    """Delegate startup to the application lifecycle package."""
+def _resolve_target(argument: str | None) -> Path | None:
+    if argument is None:
+        return None
+    target = Path(argument).expanduser()
+    if not target.is_absolute():
+        target = Path.cwd() / target
+    target = target.resolve()
+    if not target.exists():
+        print(f"CodeVision: path does not exist: {target}", file=sys.stderr)
+        raise ValueError(f"path does not exist: {target}")
+    if not (target.is_dir() or target.is_file()):
+        print(f"CodeVision: path is not a file or directory: {target}", file=sys.stderr)
+        raise ValueError(f"path is not a file or directory: {target}")
+    return target
+
+
+def main(args: list[str] | None = None) -> int:
+    """Validate CLI arguments and delegate startup to the GTK application."""
+    argv = list(sys.argv[1:] if args is None else args)
+    parser = argparse.ArgumentParser(
+        prog="cv",
+        description="CodeVision code analysis and development environment",
+    )
+    parser.add_argument("path", nargs="?", help="Project directory or source file")
+    parsed = parser.parse_args(argv)
+    try:
+        target = _resolve_target(parsed.path)
+    except ValueError:
+        return 1
     _configure_session_bus()
     _configure_renderer()
     _configure_display_backend()
@@ -61,7 +89,7 @@ def main() -> int:
         print(f"Failed to initialize CodeVision GTK UI: {error}", file=sys.stderr)
         return 1
 
-    return run_application()
+    return run_application(target)
 
 
 if __name__ == "__main__":

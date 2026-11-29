@@ -10,6 +10,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import Gdk, GLib, Gtk
 
+from ..resources import resource_root
+
 TRANSPARENT_THEME_ID = "trasp"
 
 
@@ -60,7 +62,7 @@ class ThemeManager:
 
     @staticmethod
     def _default_styles_directory() -> Path:
-        source_styles = Path(__file__).resolve().parents[3] / "resources" / "styles"
+        source_styles = resource_root() / "styles"
         if source_styles.is_dir():
             return source_styles
         return Path.cwd() / "resources" / "styles"
