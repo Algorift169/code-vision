@@ -108,6 +108,7 @@ class EditorTabs(Gtk.Notebook):
             self._on_close_requested = on_close_requested
             self._split_terminal_factory = split_terminal_factory
             self._tab_labels: dict[int, Gtk.Label] = {}
+            self._modified_handlers: dict[int, int] = {}
             self._terminal_sessions: dict[int, TerminalSession] = {}
             self._terminal_panes: dict[int, Gtk.Box] = {}
             self._terminal_page_groups: dict[int, tuple[TerminalSession, ...]] = {}
@@ -116,6 +117,7 @@ class EditorTabs(Gtk.Notebook):
             self._page_headers: list[Gtk.Widget] = []
             self._current_page = -1
             self._show_tabs = False
+            self._last_notified_page: object = object()
             return
 
         super().__init__()
@@ -128,10 +130,12 @@ class EditorTabs(Gtk.Notebook):
         self._on_close_requested = on_close_requested
         self._split_terminal_factory = split_terminal_factory
         self._tab_labels: dict[int, Gtk.Label] = {}
+        self._modified_handlers: dict[int, int] = {}
         self._terminal_sessions: dict[int, TerminalSession] = {}
         self._terminal_panes: dict[int, Gtk.Box] = {}
         self._terminal_page_groups: dict[int, tuple[TerminalSession, ...]] = {}
         self._terminal_page_widgets: dict[int, Gtk.Widget] = {}
+        self._last_notified_page: object = object()
         self.connect("switch-page", self._on_switch_page)
 
     def append_page(self, child: Gtk.Widget, tab_label: Gtk.Widget | None = None) -> int:
@@ -475,14 +479,14 @@ class EditorTabs(Gtk.Notebook):
 
         page_number = self.append_page(editor, tab_header)
         self._tab_labels[id(editor)] = tab_label
-        editor.buffer.connect(
+        self._modified_handlers[id(editor)] = editor.buffer.connect(
             "notify::modified", lambda *_args: self._update_tab_label(editor)
         )
         self.set_tab_reorderable(editor, True)
         self.set_show_tabs(True)
         self.set_current_page(page_number)
         editor.source_view.grab_focus()
-        self._notify_active_changed()
+        self._notify_active_changed(editor)
         return editor
 
     def _add_preview(
@@ -516,6 +520,7 @@ class EditorTabs(Gtk.Notebook):
             stream = preview.video.get_media_stream()
             if stream is not None:
                 stream.pause()
+            preview.video.set_media_stream(None)
         self.remove_page(page_number)
         self._tab_labels.pop(id(preview), None)
         if self.get_n_pages() == 0:
@@ -936,6 +941,9 @@ class EditorTabs(Gtk.Notebook):
         if page_number < 0:
             return
 
+        handler_id = self._modified_handlers.pop(id(editor), None)
+        if handler_id is not None:
+            editor.buffer.disconnect(handler_id)
         self.remove_page(page_number)
         self._tab_labels.pop(id(editor), None)
         if self.get_n_pages() == 0:
@@ -994,20 +1002,29 @@ class EditorTabs(Gtk.Notebook):
             self.close_terminal(session)
 
     def _on_switch_page(
-        self, _notebook: Gtk.Notebook, _page: Gtk.Widget, _page_number: int
+        self, _notebook: Gtk.Notebook, page: Gtk.Widget, _page_number: int
     ) -> None:
         """Forward a GTK notebook page-switch event to the active listener.
 
-        GTK supplies the notebook, page, and index as signal arguments; the
-        manager derives the current page itself before notifying its callback.
+        GTK emits ``switch-page`` before ``get_current_page()`` updates, so the
+        target page is passed directly to the notification helper.
         """
-        self._notify_active_changed()
+        self._notify_active_changed(page)
 
-    def _notify_active_changed(self) -> None:
+    def _notify_active_changed(self, page: Gtk.Widget | None = None) -> None:
         """Notify the optional listener about the selected notebook page.
 
-        If no active-page callback was supplied, this operation has no side
-        effects.
+        Duplicate consecutive notifications for the same page are skipped so
+        tab switches and page insertions do not trigger redundant work.
         """
+        target = self.active_page if page is None else page
+        previous = self._last_notified_page
+        if target is previous:
+            return
+        if isinstance(previous, VideoPreview) and previous is not target:
+            stream = previous.video.get_media_stream()
+            if stream is not None:
+                stream.pause()
+        self._last_notified_page = target
         if self._on_active_changed is not None:
-            self._on_active_changed(self.active_page)
+            self._on_active_changed(target)

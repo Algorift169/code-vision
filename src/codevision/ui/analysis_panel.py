@@ -50,6 +50,10 @@ class AnalysisPanel(Gtk.Box):
         self.source_file_path: Path | None = None
         self._section_buttons: dict[str, Gtk.ToggleButton] = {}
         self._project_root: Path | None = None
+        self._large_source_deferred = False
+        self._pending_source: tuple[str | None, Path | None, str | None] | None = None
+        self._deferred_sections: set[str] = set()
+        self._dependency_root_dirty = False
 
         self.navigation = Gtk.Box(
             orientation=Gtk.Orientation.HORIZONTAL, spacing=4
@@ -200,9 +204,13 @@ class AnalysisPanel(Gtk.Box):
         overview_view = self._section_placeholders.get("Overview")
         if hasattr(overview_view, "set_project_root"):
             overview_view.set_project_root(project_root)
-        dependency_view = self._section_placeholders.get("Dependency")
-        if hasattr(dependency_view, "set_project_root"):
-            dependency_view.set_project_root(project_root)
+        if self.current_section == "Dependency":
+            self._dependency_root_dirty = False
+            dependency_view = self._section_placeholders.get("Dependency")
+            if hasattr(dependency_view, "set_project_root"):
+                dependency_view.set_project_root(project_root)
+        else:
+            self._dependency_root_dirty = True
 
     def _zoom_current_view(self, method_name: str) -> None:
         view = self._section_placeholders.get(self.current_section)
@@ -226,13 +234,42 @@ class AnalysisPanel(Gtk.Box):
     ) -> None:
         self.source_text = source
         self.source_file_path = file_path
-        overview_view = self._section_placeholders["Overview"]
-        if isinstance(overview_view, OverviewView):
-            overview_view.set_source(source, file_path, language)
+        self._pending_source = (source, file_path, language)
+        self._deferred_sections.clear()
+
+        line_count = len(source.splitlines()) if source else 0
+        language_id = (language or "").lower()
+        c_family = language_id in {"c", "cpp", "c++", "asm", "gas"}
+        self._large_source_deferred = bool(
+            source
+            and not c_family
+            and (line_count > 1000 or len(source.encode("utf-8", errors="replace")) > 100_000)
+        )
 
         ast_view = self._section_placeholders["AST"]
         if isinstance(ast_view, ASTView):
             ast_view.set_source(source, file_path, language)
+
+        if self._large_source_deferred:
+            for section in (
+                "Overview",
+                "Flowchart",
+                "Call Graph",
+                "Var Flow",
+                "Complexity",
+                "Dependency",
+            ):
+                self._deferred_sections.add(section)
+            for section in ("Overview", "Flowchart", "Call Graph", "Var Flow", "Complexity"):
+                view = self._section_placeholders.get(section)
+                clear_source = getattr(view, "set_source", None)
+                if callable(clear_source):
+                    clear_source(None, None, language)
+            return
+
+        overview_view = self._section_placeholders["Overview"]
+        if isinstance(overview_view, OverviewView):
+            overview_view.set_source(source, file_path, language)
 
         flowchart_view = self._section_placeholders["Flowchart"]
         if hasattr(flowchart_view, "set_source"):
@@ -261,4 +298,26 @@ class AnalysisPanel(Gtk.Box):
             return
         self.current_section = section
         self.views.set_visible_child(self._section_placeholders[section])
+        if section == "Dependency" and self._dependency_root_dirty:
+            self._dependency_root_dirty = False
+            dependency_view = self._section_placeholders.get("Dependency")
+            if hasattr(dependency_view, "set_project_root"):
+                dependency_view.set_project_root(self._project_root)
+        self._activate_deferred_section(section)
         self._update_zoom_controls()
+
+    def _activate_deferred_section(self, section: str) -> None:
+        if not self._large_source_deferred or section not in self._deferred_sections:
+            return
+        if self._pending_source is None:
+            return
+        source, file_path, language = self._pending_source
+        view = self._section_placeholders.get(section)
+
+        if (
+            section in {"Overview", "Flowchart", "Call Graph", "Var Flow", "Complexity"}
+            and hasattr(view, "set_source")
+        ):
+            view.set_source(source, file_path, language)
+
+        self._deferred_sections.discard(section)

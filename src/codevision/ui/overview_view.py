@@ -32,6 +32,8 @@ class OverviewView(Gtk.Box):
         self._file_path: Path | None = None
         self._language: str | None = None
         self._project_root: Path | None = None
+        self._cached_dependency_root: Path | None = None
+        self._cached_dependency_report = None
         self._result: OverviewResult | None = None
 
         self.header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
@@ -89,6 +91,9 @@ class OverviewView(Gtk.Box):
         self.set_source(None, None)
 
     def set_project_root(self, project_root: Path | None) -> None:
+        if project_root != self._project_root:
+            self._cached_dependency_root = None
+            self._cached_dependency_report = None
         self._project_root = project_root
         if self._source is not None:
             self.set_source(self._source, self._file_path, self._language)
@@ -116,12 +121,26 @@ class OverviewView(Gtk.Box):
         self.status_badge.set_text("Analyzing")
         self.language_label.set_text(language or "unknown")
 
+        dependency_report = None
+        if self._project_root is not None:
+            if self._cached_dependency_root != self._project_root:
+                try:
+                    self._cached_dependency_report = self._analyzer._dependency.analyze(
+                        self._project_root
+                    )
+                    self._cached_dependency_root = self._project_root
+                except (OSError, RuntimeError, ValueError, TypeError):
+                    self._cached_dependency_report = None
+                    self._cached_dependency_root = self._project_root
+            dependency_report = self._cached_dependency_report
+
         try:
             self._result = self._analyzer.analyze(
                 source,
                 file_path=file_path,
                 language=language,
                 project_root=self._project_root,
+                dependency_report=dependency_report,
             )
         except Exception as error:
             self.status_badge.set_text("Analysis Error")

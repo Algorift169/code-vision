@@ -97,6 +97,9 @@ class DependencyReport:
 class DependencyAnalyzer:
     """Build a project-level dependency graph from source files on disk."""
 
+    MAX_FILES = 1500
+    MAX_FILE_BYTES = 512 * 1024
+
     def analyze(self, project_root: str | Path | None) -> DependencyReport:
         root = Path(project_root).expanduser().resolve() if project_root is not None else Path.cwd()
         if not root.exists():
@@ -117,14 +120,17 @@ class DependencyAnalyzer:
         ]
         node_map = {node.node_id: node for node in nodes}
         edges: list[DependencyEdge] = []
+        seen_edges: set[DependencyEdge] = set()
         adjacency: dict[str, set[str]] = {node.node_id: set() for node in nodes}
 
         for file_path in sorted(files):
             source_id = self._relative_key(file_path.relative_to(root))
             try:
-                contents = file_path.read_text(encoding="utf-8")
-            except UnicodeDecodeError:
+                if file_path.stat().st_size > self.MAX_FILE_BYTES:
+                    continue
                 contents = file_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
 
             for import_name, line_number in self._scan_imports(file_path, contents):
                 target_id = self._resolve_import(file_path, root, import_name)
@@ -152,7 +158,8 @@ class DependencyAnalyzer:
                     import_name=import_name,
                     line=line_number,
                 )
-                if edge not in edges:
+                if edge not in seen_edges:
+                    seen_edges.add(edge)
                     edges.append(edge)
 
         cycles = self._detect_cycles(adjacency)
@@ -170,10 +177,10 @@ class DependencyAnalyzer:
         }
         return DependencyReport(project_root=root, graph=graph, summary=summary)
 
-    @staticmethod
-    def _discover_files(root: Path) -> list[Path]:
+    @classmethod
+    def _discover_files(cls, root: Path) -> list[Path]:
         found: list[Path] = []
-        for directory, child_dirs, file_names in os.walk(root):
+        for directory, child_dirs, file_names in os.walk(root, onerror=lambda _err: None):
             child_dirs[:] = sorted(
                 name for name in child_dirs if name not in _SKIP_DIRS
             )
@@ -181,12 +188,14 @@ class DependencyAnalyzer:
                 path = Path(directory) / file_name
                 if path.suffix.lower() in _CODE_EXTENSIONS:
                     found.append(path)
+                    if len(found) >= cls.MAX_FILES:
+                        return sorted(found)
         return sorted(found)
 
     @staticmethod
     def _discover_directories(root: Path) -> list[Path]:
         found = [root]
-        for directory, child_dirs, _file_names in os.walk(root):
+        for directory, child_dirs, _file_names in os.walk(root, onerror=lambda _err: None):
             child_dirs[:] = sorted(
                 name for name in child_dirs if name not in _SKIP_DIRS
             )

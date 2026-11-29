@@ -105,6 +105,9 @@ class CodeVisionWindow(Gtk.ApplicationWindow):
         self._ast_editor: EditorPanel | None = None
         self._ast_buffer_handler: int | None = None
         self._ast_refresh_source_id = 0
+        self._analysis_source_dirty = False
+        self._analysis_project_root_dirty = False
+        self._pending_project_root: Path | None = None
 
         self._install_css()
         self.theme_manager = ThemeManager()
@@ -251,7 +254,7 @@ class CodeVisionWindow(Gtk.ApplicationWindow):
         project_panel = ProjectExplorer(
             on_file_open=self._open_file,
             terminal_service=self.terminal_service,
-            on_project_root_changed=self.analysis_panel.set_project_root,
+            on_project_root_changed=self._on_project_root_changed,
         )
         self.project_explorer = project_panel
         self.workspace_search = WorkspaceSearch(
@@ -518,6 +521,7 @@ layout after exiting focus mode. The view menu is updated after
             self._analysis_placeholder.set_visible(False)
             self.right_pane.set_end_child(self.analysis_panel)
             self.right_pane.set_position(0)
+            self._flush_pending_analysis()
         else:
             self.analysis_panel.set_visible(False)
             self._analysis_placeholder.set_visible(False)
@@ -533,6 +537,7 @@ layout after exiting focus mode. The view menu is updated after
         self._analysis_placeholder.set_visible(False)
         self.right_pane.set_end_child(self.analysis_panel)
         self.right_pane.set_position(0)
+        self._flush_pending_analysis()
 
         if hasattr(self, "view_menu"):
             self.view_menu._update_state()
@@ -546,8 +551,10 @@ layout after exiting focus mode. The view menu is updated after
         if self._focus_mode_active:
             self._focus_mode_previous_project = self._project_explorer_visible
             self._focus_mode_previous_analysis = self._analysis_panel_visible
-            self.toggle_project_explorer()
-            self.toggle_analysis_panel()
+            if self._project_explorer_visible:
+                self.toggle_project_explorer()
+            if self._analysis_panel_visible:
+                self.toggle_analysis_panel()
         else:
             self._project_explorer_visible = getattr(self, "_focus_mode_previous_project", True)
             self._analysis_panel_visible = getattr(self, "_focus_mode_previous_analysis", True)
@@ -560,6 +567,7 @@ layout after exiting focus mode. The view menu is updated after
                 self._analysis_placeholder.set_visible(False)
                 self.right_pane.set_end_child(self.analysis_panel)
                 self.right_pane.set_position(0)
+                self._flush_pending_analysis()
             else:
                 self.analysis_panel.set_visible(False)
                 self._analysis_placeholder.set_visible(False)
@@ -1332,16 +1340,37 @@ layout after exiting focus mode. The view menu is updated after
         if hasattr(self, "edit_menu"):
             self.edit_menu.update_state()
 
+    def _on_project_root_changed(self, root: Path | None) -> None:
+        self._pending_project_root = root
+        if not self._analysis_panel_visible:
+            self._analysis_project_root_dirty = True
+            return
+        self._analysis_project_root_dirty = False
+        self.analysis_panel.set_project_root(root)
+
+    def _flush_pending_analysis(self) -> None:
+        if self._analysis_project_root_dirty:
+            self._analysis_project_root_dirty = False
+            self.analysis_panel.set_project_root(self._pending_project_root)
+        if self._analysis_source_dirty:
+            self._refresh_ast_source()
+
     def _set_ast_editor(self, editor: EditorPanel | None) -> None:
         if self._ast_refresh_source_id:
             GLib.source_remove(self._ast_refresh_source_id)
             self._ast_refresh_source_id = 0
         if self._ast_editor is not None and self._ast_buffer_handler is not None:
-            self._ast_editor.buffer.disconnect(self._ast_buffer_handler)
+            buffer = self._ast_editor.buffer
+            if buffer.handler_is_connected(self._ast_buffer_handler):
+                buffer.disconnect(self._ast_buffer_handler)
         self._ast_editor = editor
         self._ast_buffer_handler = None
         if editor is None:
-            self.analysis_panel.set_source(None, None)
+            if not self._analysis_panel_visible:
+                self._analysis_source_dirty = True
+            else:
+                self._analysis_source_dirty = False
+                self.analysis_panel.set_source(None, None)
             return
         self._ast_buffer_handler = editor.buffer.connect(
             "changed", self._on_ast_source_changed
@@ -1349,6 +1378,9 @@ layout after exiting focus mode. The view menu is updated after
         self._refresh_ast_source()
 
     def _on_ast_source_changed(self, _buffer: Gtk.TextBuffer) -> None:
+        if not self._analysis_panel_visible:
+            self._analysis_source_dirty = True
+            return
         if self._ast_refresh_source_id:
             GLib.source_remove(self._ast_refresh_source_id)
         self._ast_refresh_source_id = GLib.timeout_add(
@@ -1361,6 +1393,10 @@ layout after exiting focus mode. The view menu is updated after
         return GLib.SOURCE_REMOVE
 
     def _refresh_ast_source(self) -> None:
+        if not self._analysis_panel_visible:
+            self._analysis_source_dirty = True
+            return
+        self._analysis_source_dirty = False
         editor = self._ast_editor
         if editor is None:
             self.analysis_panel.set_source(None, None)
@@ -1653,7 +1689,13 @@ layout after exiting focus mode. The view menu is updated after
     shuts down the terminal service, then allows GTK to continue closing.
     """
     def _on_close_request(self, _window: Gtk.Window) -> bool:
-        GLib.source_remove(self._auto_save_source)
+        if self._auto_save_source:
+            GLib.source_remove(self._auto_save_source)
+            self._auto_save_source = 0
+        if self._ast_refresh_source_id:
+            GLib.source_remove(self._ast_refresh_source_id)
+            self._ast_refresh_source_id = 0
+        self._editor_font_providers.clear()
         self.workspace_search.close()
         self.editor_tabs.close_all_terminals()
         self.terminal_service.close_all()

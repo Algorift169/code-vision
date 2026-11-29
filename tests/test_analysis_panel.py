@@ -257,6 +257,20 @@ def test_flowchart_node_click_navigates_to_ast_source(tmp_path) -> None:
     assert flowchart._selected_node_id == node.node_id
 
 
+def test_large_non_c_source_defers_heavy_analysis_views(tmp_path) -> None:
+    panel = AnalysisPanel()
+    source = "def sample():\n    return 1\n" * 600
+
+    panel.set_source(source, tmp_path / "large.py", "python")
+
+    assert panel._large_source_deferred
+    assert "Flowchart" in panel._deferred_sections
+    assert panel._section_placeholders["Flowchart"].graph is None
+
+    panel.select_section("Flowchart")
+    assert "Flowchart" not in panel._deferred_sections
+
+
 def test_unknown_analysis_section_is_rejected() -> None:
     panel = AnalysisPanel()
 

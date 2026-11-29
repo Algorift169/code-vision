@@ -37,6 +37,8 @@ class ProjectExplorer(Gtk.Box):
         self._on_file_open = on_file_open
         self._root_path: Path | None = None
         self._root_monitor: Gio.FileMonitor | None = None
+        self._monitor_refresh_source_id = 0
+        self._tree_generation = 0
         self._folder_browser = FolderBrowserService()
         self._folder_picker: FolderPickerWindow | None = None
         self._terminal_service = terminal_service or TerminalService()
@@ -371,27 +373,37 @@ class ProjectExplorer(Gtk.Box):
         _other_file: Gio.File | None,
         event_type: Gio.FileMonitorEvent,
     ) -> None:
-        if event_type in {
-            Gio.FileMonitorEvent.CREATED,
-            Gio.FileMonitorEvent.DELETED,
-            Gio.FileMonitorEvent.RENAMED,
-            Gio.FileMonitorEvent.CHANGED,
-            Gio.FileMonitorEvent.MOVED_IN,
-            Gio.FileMonitorEvent.MOVED_OUT,
-        }:
-            GLib.idle_add(self._refresh_from_root_monitor)
+        if (
+            event_type
+            in {
+                Gio.FileMonitorEvent.CREATED,
+                Gio.FileMonitorEvent.DELETED,
+                Gio.FileMonitorEvent.RENAMED,
+                Gio.FileMonitorEvent.MOVED_IN,
+                Gio.FileMonitorEvent.MOVED_OUT,
+            }
+            and not self._monitor_refresh_source_id
+        ):
+            self._monitor_refresh_source_id = GLib.idle_add(
+                self._refresh_from_root_monitor
+            )
         return False
 
     def _refresh_from_root_monitor(self) -> bool:
+        self._monitor_refresh_source_id = 0
         if self._root_path is not None:
             self.refresh()
         return GLib.SOURCE_REMOVE
 
     def _set_project_folder(self, path: Path) -> None:
-        self._root_path = path.resolve()
-        if self._on_project_root_changed is not None:
+        resolved = path.resolve()
+        root_changed = resolved != self._root_path
+        self._root_path = resolved
+        if root_changed and self._on_project_root_changed is not None:
             self._on_project_root_changed(self._root_path)
-        self._attach_root_monitor()
+        if root_changed or self._root_monitor is None:
+            self._attach_root_monitor()
+        self._tree_generation += 1
         self._store.clear()
         root_iter = self._store.append(
             None,
@@ -442,10 +454,19 @@ class ProjectExplorer(Gtk.Box):
         self, tree: Gtk.TreeView, row_iter: Gtk.TreeIter, path: Gtk.TreePath
     ) -> None:
         if self._store.get_value(row_iter, 2) and not self._store.get_value(row_iter, 3):
-            GLib.idle_add(self._load_expanded_directory, path.copy())
+            GLib.idle_add(
+                self._load_expanded_directory, path.copy(), self._tree_generation
+            )
 
-    def _load_expanded_directory(self, path: Gtk.TreePath) -> bool:
-        row_iter = self._store.get_iter(path)
+    def _load_expanded_directory(self, path: Gtk.TreePath, generation: int) -> bool:
+        if generation != self._tree_generation:
+            return GLib.SOURCE_REMOVE
+        try:
+            row_iter = self._store.get_iter(path)
+        except ValueError:
+            return GLib.SOURCE_REMOVE
+        if row_iter is None:
+            return GLib.SOURCE_REMOVE
         if self._store.get_value(row_iter, 2):
             if not self._store.get_value(row_iter, 3):
                 self._load_directory(
@@ -479,6 +500,10 @@ class ProjectExplorer(Gtk.Box):
             for directory in sorted(expanded_paths, key=lambda path: len(path.parts)):
                 row_iter = self._find_path_iter(directory)
                 if row_iter is not None:
+                    if self._store.get_value(row_iter, 2) and not self._store.get_value(
+                        row_iter, 3
+                    ):
+                        self._load_directory(row_iter, directory)
                     self.tree.expand_row(self._store.get_path(row_iter), False)
 
     def _expanded_directory_paths(self) -> set[Path]:

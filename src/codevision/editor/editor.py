@@ -350,19 +350,39 @@ class EditorPanel(Gtk.Box):
         )
         self.buffer.set_language(language)
 
+    MAX_EDITOR_FILE_BYTES = 10 * 1024 * 1024
+
     def open_file(self, path: Path) -> None:
         """Load a file and update the editor's path, language, and title.
 
         The supplied path is expanded and resolved before the contents are
-        read as UTF-8. Invalid byte sequences are replaced rather than
-        preventing the file from opening. The language is inferred from the
-        resolved path and the buffer is marked unmodified after loading.
+        read as UTF-8. Binary or oversized files are rejected with ValueError so
+        loading them cannot freeze or crash GTK. Invalid byte sequences are
+        replaced rather than preventing text files from opening.
         """
-        self.file_path = path.expanduser().resolve()
-        self.buffer.set_text(
-            self.file_path.read_text(encoding="utf-8", errors="replace")
+        resolved = path.expanduser().resolve()
+        file_size = resolved.stat().st_size
+        if file_size > self.MAX_EDITOR_FILE_BYTES:
+            raise ValueError(
+                f"File is too large to open in the editor ({file_size // (1024 * 1024)} MB)"
+            )
+        with resolved.open("rb") as handle:
+            head = handle.read(8192)
+        if b"\x00" in head:
+            raise ValueError("Binary file cannot be opened in the text editor")
+
+        self.file_path = resolved
+        content = self.file_path.read_text(encoding="utf-8", errors="replace")
+        is_large = len(content) > 512_000 or any(
+            len(line) > 10_000 for line in content.split("\n", 200)[:200]
         )
-        language = self.language_manager.guess_language(str(self.file_path), None)
+        self.buffer.set_highlight_syntax(not is_large)
+        self.buffer.set_text(content)
+        language = (
+            None
+            if is_large
+            else self.language_manager.guess_language(str(self.file_path), None)
+        )
         self.buffer.set_language(language)
         self.buffer.set_modified(False)
         self.title.set_text(self.file_path.name)

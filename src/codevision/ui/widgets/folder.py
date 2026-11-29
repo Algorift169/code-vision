@@ -57,6 +57,8 @@ class FolderPickerOverlay(Gtk.Box):
         self._hovered_row: Gtk.ListBoxRow | None = None
         self._pending_folder_row: Gtk.ListBoxRow | None = None
         self._pending_folder_navigation_id = 0
+        self._navigation_generation = 0
+        self._pending_batch_source_id = 0
 
         self.set_hexpand(True)
         self.set_vexpand(True)
@@ -388,6 +390,7 @@ class FolderPickerOverlay(Gtk.Box):
         if not self.get_visible():
             return False
         self._cancel_pending_folder_navigation()
+        self._cancel_pending_batch()
         self.set_visible(False)
         for handler, args in list(self._close_handlers):
             try:
@@ -470,10 +473,52 @@ class FolderPickerOverlay(Gtk.Box):
         )
         self._clear_entries()
 
-        for entry in entries:
+        if len(entries) <= 200:
+            for entry in entries:
+                self._append_entry(entry)
+            return
+
+        for entry in entries[:100]:
             self._append_entry(entry)
+        remaining = list(entries[100:])
+        generation = self._navigation_generation
+        self._pending_batch_source_id = GLib.idle_add(
+            self._append_entry_batch,
+            remaining,
+            0,
+            generation,
+            priority=GLib.PRIORITY_HIGH_IDLE,
+        )
+
+    def _append_entry_batch(
+        self, entries: list[BrowserEntry], offset: int, generation: int
+    ) -> bool:
+        if generation != self._navigation_generation:
+            self._pending_batch_source_id = 0
+            return GLib.SOURCE_REMOVE
+        end = min(offset + 100, len(entries))
+        for index in range(offset, end):
+            self._append_entry(entries[index])
+        if end < len(entries):
+            self._pending_batch_source_id = GLib.idle_add(
+                self._append_entry_batch,
+                entries,
+                end,
+                generation,
+                priority=GLib.PRIORITY_HIGH_IDLE,
+            )
+        else:
+            self._pending_batch_source_id = 0
+        return GLib.SOURCE_REMOVE
+
+    def _cancel_pending_batch(self) -> None:
+        self._navigation_generation += 1
+        if self._pending_batch_source_id:
+            GLib.source_remove(self._pending_batch_source_id)
+            self._pending_batch_source_id = 0
 
     def _clear_entries(self) -> None:
+        self._cancel_pending_batch()
         self._entries_by_row.clear()
         self._hovered_row = None
         child = self.list_box.get_first_child()
@@ -544,9 +589,10 @@ class FolderPickerOverlay(Gtk.Box):
             return
 
         self._cancel_pending_folder_navigation()
-        if self._on_folder_opened is not None:
-            self._on_folder_opened(entry.path)
+        target = entry.path
         self.close()
+        if self._on_folder_opened is not None:
+            self._on_folder_opened(target)
 
     def _navigate_pending_folder(self) -> bool:
         row = self._pending_folder_row
@@ -585,9 +631,12 @@ class FolderPickerOverlay(Gtk.Box):
         self, _controller: Gtk.EventControllerMotion, _x: float, y: float
     ) -> None:
         row = self.list_box.get_row_at_y(int(y))
-        self._hovered_row = row if row in self._entries_by_row else None
-        if self._hovered_row is not None:
-            self.list_box.select_row(self._hovered_row)
+        hovered = row if row in self._entries_by_row else None
+        if hovered is self._hovered_row:
+            return
+        self._hovered_row = hovered
+        if hovered is not None:
+            self.list_box.select_row(hovered)
 
     def _on_pointer_leave(self, _controller: Gtk.EventControllerMotion) -> None:
         self._hovered_row = None
@@ -612,7 +661,7 @@ class FolderPickerOverlay(Gtk.Box):
         if self._on_file_opened is not None:
             try:
                 self._on_file_opened(entry.path)
-            except OSError as error:
+            except (OSError, GLib.Error, ValueError) as error:
                 self.status.set_text(gtk_safe_text(str(error)))
                 return
             self.close()
@@ -630,9 +679,9 @@ class FolderPickerOverlay(Gtk.Box):
                 target = entry.path
             else:
                 target = self._current_directory
+            self.close()
             if self._on_folder_opened is not None:
                 self._on_folder_opened(target)
-            self.close()
 
         elif self._mode == "file":
             if entry is not None:
