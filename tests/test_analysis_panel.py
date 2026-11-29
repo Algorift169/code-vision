@@ -6,6 +6,7 @@ from gi.repository import Gtk
 
 from codevision.ui.analysis_panel import SECTIONS, AnalysisPanel
 from codevision.ui.ast_view import ASTView
+from codevision.ui.overview_view import OverviewView
 from codevision.ui.graphs import CallGraphView, DependencyView, FlowchartView
 from codevision.space.space_view import SpaceView
 
@@ -39,7 +40,10 @@ def test_analysis_section_selects_its_placeholder(section: str) -> None:
     assert panel.current_section == section
     assert button.get_active()
     assert placeholder is panel._section_placeholders[section]
-    if section == "AST":
+    if section == "Overview":
+        assert isinstance(placeholder, OverviewView)
+        assert placeholder.title.get_text() == "Code Overview"
+    elif section == "AST":
         assert isinstance(placeholder, ASTView)
     elif section == "Flowchart":
         assert isinstance(placeholder, FlowchartView)

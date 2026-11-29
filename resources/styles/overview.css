@@ -1,0 +1,248 @@
+#analysis-panel .overview-view {
+  padding: 12px;
+}
+
+#analysis-panel .overview-header {
+  min-height: 72px;
+  padding: 10px 12px;
+  background-color: @surface;
+  border: 1px solid @line;
+  border-radius: 8px;
+}
+
+#analysis-panel .overview-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: @text;
+}
+
+#analysis-panel .overview-subtitle,
+#analysis-panel .overview-source-label,
+#analysis-panel .overview-language,
+#analysis-panel .overview-metric-caption,
+#analysis-panel .overview-section-copy,
+#analysis-panel .overview-stat-label,
+#analysis-panel .overview-relationship-detail-label,
+#analysis-panel .overview-finding-location {
+  color: @muted;
+}
+
+#analysis-panel .overview-subtitle,
+#analysis-panel .overview-source-label,
+#analysis-panel .overview-metric-caption,
+#analysis-panel .overview-section-copy,
+#analysis-panel .overview-stat-label,
+#analysis-panel .overview-finding-copy {
+  font-size: 11px;
+}
+
+#analysis-panel .overview-header-status {
+  min-width: 120px;
+}
+
+#analysis-panel .overview-status {
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid @line;
+  background-color: @hover;
+  color: @accent;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#analysis-panel .overview-language {
+  font-size: 11px;
+  text-align: end;
+}
+
+#analysis-panel .overview-metric-card {
+  min-width: 96px;
+  padding: 10px 12px;
+  background-color: @surface;
+  border: 1px solid @line;
+  border-left: 3px solid @accent;
+  border-radius: 6px;
+}
+
+#analysis-panel .overview-metric-label {
+  color: @muted;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+#analysis-panel .overview-metric-value {
+  color: @text;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+#analysis-panel .overview-section {
+  padding: 10px 12px;
+  background-color: @surface;
+  border: 1px solid @line;
+  border-radius: 8px;
+}
+
+#analysis-panel .overview-section-title {
+  color: @text;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+#analysis-panel .overview-structure-stats,
+#analysis-panel .overview-complexity-summary {
+  background: transparent;
+}
+
+#analysis-panel .overview-stat-chip {
+  padding: 6px 8px;
+  border-right: 1px solid @line;
+}
+
+#analysis-panel .overview-stat-value {
+  color: @text;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+#analysis-panel .overview-symbol-table,
+#analysis-panel .overview-hotspot-list,
+#analysis-panel .overview-complexity-distribution {
+  background-color: @background;
+  border: 1px solid @line;
+  border-radius: 6px;
+}
+
+#analysis-panel .overview-symbol-row-header {
+  padding: 5px 8px;
+  color: @muted;
+  border-bottom: 1px solid @line;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+#analysis-panel .overview-symbol-row,
+#analysis-panel .overview-hotspot-row {
+  min-height: 30px;
+  padding: 3px 8px;
+  border-bottom: 1px solid @line;
+  border-radius: 0;
+}
+
+#analysis-panel .overview-symbol-row:hover,
+#analysis-panel .overview-hotspot-row:hover,
+#analysis-panel .overview-finding-card:hover {
+  background-color: @hover;
+}
+
+#analysis-panel .overview-symbol-row:focus,
+#analysis-panel .overview-hotspot-row:focus,
+#analysis-panel .overview-finding-card:focus {
+  outline: 2px solid @accent;
+  outline-offset: -2px;
+}
+
+#analysis-panel .overview-symbol-name,
+#analysis-panel .overview-hotspot-name,
+#analysis-panel .overview-finding-title {
+  min-width: 110px;
+  color: @text;
+  font-weight: 700;
+}
+
+#analysis-panel .overview-symbol-type,
+#analysis-panel .overview-symbol-location,
+#analysis-panel .overview-hotspot-score,
+#analysis-panel .overview-hotspot-line,
+#analysis-panel .overview-distribution-label,
+#analysis-panel .overview-distribution-count {
+  color: @muted;
+  font-size: 11px;
+}
+
+#analysis-panel .overview-symbol-type {
+  min-width: 70px;
+}
+
+#analysis-panel .overview-symbol-location {
+  min-width: 70px;
+}
+
+#analysis-panel .overview-distribution-label {
+  min-width: 70px;
+}
+
+#analysis-panel levelbar.overview-risk-low trough,
+#analysis-panel levelbar.overview-risk-moderate trough,
+#analysis-panel levelbar.overview-risk-high trough {
+  min-height: 7px;
+  background-color: @background;
+  border: 1px solid @line;
+  border-radius: 999px;
+}
+
+#analysis-panel levelbar.overview-risk-low block.filled {
+  background-color: #3ddc97;
+}
+
+#analysis-panel levelbar.overview-risk-moderate block.filled {
+  background-color: #ffd166;
+}
+
+#analysis-panel levelbar.overview-risk-high block.filled {
+  background-color: #ff8c42;
+}
+
+#analysis-panel .overview-hotspot-score {
+  min-width: 32px;
+  padding: 2px 6px;
+  border: 1px solid @line;
+  border-radius: 999px;
+  text-align: center;
+}
+
+#analysis-panel .overview-relationship-card {
+  min-width: 140px;
+  padding: 8px;
+  background-color: @background;
+  border: 1px solid @line;
+  border-radius: 6px;
+}
+
+#analysis-panel .overview-relationship-title {
+  color: @muted;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+#analysis-panel .overview-relationship-value,
+#analysis-panel .overview-relationship-detail {
+  color: @text;
+  font-size: 12px;
+}
+
+#analysis-panel .overview-finding-card {
+  min-height: 54px;
+  padding: 8px 10px;
+  background-color: @background;
+  border: 1px solid @line;
+  border-left: 3px solid @accent;
+  border-radius: 6px;
+}
+
+#analysis-panel .overview-finding-copy {
+  color: @muted;
+}
+
+#analysis-panel .overview-empty-state {
+  min-height: 220px;
+  padding: 32px;
+  color: @muted;
+  font-size: 13px;
+}
+
+#analysis-panel .overview-section-unavailable {
+  border-left: 3px solid @muted;
+}

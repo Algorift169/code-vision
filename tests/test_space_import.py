@@ -12,6 +12,7 @@ from gi.repository import Gdk, Gio, Gtk, Pango
 from codevision.ui.analysis_panel import AnalysisPanel
 from codevision.space.importer import describe_file
 from codevision.space.space_view import SpaceView
+from codevision.space.graph_data import GraphEdgeData, GraphNodeData, GraphSnapshot
 
 
 def test_importer_accepts_documents_and_unknown_file_types(tmp_path: Path) -> None:
@@ -50,6 +51,31 @@ def test_space_imports_files_and_skips_videos(tmp_path: Path) -> None:
     assert space.import_items == imported
     assert "clip.webm" in space.import_status.get_text()
     assert space.import_status.get_visible()
+
+
+def test_forwarded_graph_arrows_follow_dragged_nodes() -> None:
+    space = AnalysisPanel()._section_placeholders["Space"]
+    graph = GraphSnapshot(
+        "Test Graph",
+        (
+            GraphNodeData("a", "A", "", 0, 0, 120, 60),
+            GraphNodeData("b", "B", "", 0, 160, 120, 60),
+        ),
+        (GraphEdgeData("a", "b", "calls"),),
+    )
+
+    items = space.add_graph(graph)
+    source = items[0]
+    target = items[1]
+    assert space._forwarded_graph_edges == [("a", "b", "calls")]
+
+    space._dragged_import_item = source
+    space._import_drag_origin = (source.x, source.y)
+    space._on_import_drag_update(None, 50.0, 20.0)
+
+    assert (source.x, source.y) == (74.0, 92.0)
+    assert space._forwarded_graph_nodes["b"] is target
+    assert space.graph_arrow_canvas.get_visible()
 
 
 def test_imported_file_cards_move_smoothly_at_zoom(tmp_path: Path) -> None:

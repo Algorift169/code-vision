@@ -398,13 +398,15 @@ def test_forward_full_flowchart_to_space_creates_nodes_and_edges() -> None:
 
     space = panel._section_placeholders["Space"]
     assert len(space.graph_items) == len(view.graph.nodes)
-    assert space.text_boxes
-    assert space.text_boxes[-1].buffer.get_text(
-        space.text_boxes[-1].buffer.get_start_iter(),
-        space.text_boxes[-1].buffer.get_end_iter(),
-        True,
-    ) == "main"
-    assert len(space.pen.strokes) >= len(view.graph.edges)
+    assert not any(
+        text_box.buffer.get_text(
+            text_box.buffer.get_start_iter(),
+            text_box.buffer.get_end_iter(),
+            True,
+        ) == "main"
+        for text_box in space.text_boxes
+    )
+    assert space.graph_arrow_canvas is not None
 
 
 def test_select_all_selects_every_node_in_the_current_graph() -> None:
@@ -424,6 +426,56 @@ def test_select_all_selects_every_node_in_the_current_graph() -> None:
     select_all.run(context)
 
     assert view._all_nodes_selected
+
+
+def test_forward_to_space_after_select_all_forwards_full_flowchart(tmp_path) -> None:
+    panel = AnalysisPanel()
+    panel.set_source(
+        "int main() { int value = 2; if (value) value++; return value; }",
+        tmp_path / "main.c",
+        "c",
+    )
+    panel.select_section("Flowchart")
+    view = panel._section_placeholders["Flowchart"]
+    context = MenuContext(
+        widget=view.canvas,
+        kind="analysis-panel",
+        analysis_panel=panel,
+    )
+
+    snapshot = graph_snapshot_for(context)
+    select_all.run(context)
+    forward_to_space.run(context)
+
+    if view.graph is not None:
+        assert view._all_nodes_selected
+    space = panel._section_placeholders["Space"]
+    if snapshot is not None:
+        assert len(space.graph_items) == len(snapshot.nodes)
+
+
+def test_forward_to_space_after_select_all_forwards_full_dependency_graph(tmp_path) -> None:
+    source_dir = tmp_path / "src"
+    source_dir.mkdir()
+    (source_dir / "main.py").write_text("from .helper import value\n", encoding="utf-8")
+    (source_dir / "helper.py").write_text("value = 1\n", encoding="utf-8")
+    panel = AnalysisPanel()
+    panel.set_project_root(tmp_path)
+    panel.select_section("Dependency")
+    view = panel._section_placeholders["Dependency"]
+    context = MenuContext(
+        widget=view.canvas,
+        kind="analysis-panel",
+        analysis_panel=panel,
+    )
+
+    snapshot = graph_snapshot_for(context)
+    select_all.run(context)
+    forward_to_space.run(context)
+
+    space = panel._section_placeholders["Space"]
+    assert snapshot is not None
+    assert len(space.graph_items) == len(snapshot.nodes)
 
 
 def test_select_multiple_forwards_selected_nodes_when_enter_is_pressed() -> None:

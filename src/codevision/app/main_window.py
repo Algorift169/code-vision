@@ -47,6 +47,7 @@ STYLESHEETS = (
     "editor.css",
     "editor-tabs.css",
     "analysis-panel.css",
+    "overview.css",
     "ast-view.css",
     "flowchart.css",
     "complexity.css",

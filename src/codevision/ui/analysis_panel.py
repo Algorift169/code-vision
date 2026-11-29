@@ -13,6 +13,7 @@ from .analyzer_theme import AnalyzerTheme
 from .ast_view import ASTView
 from .complexity_view import ComplexityView
 from .graphs import CallGraphView, DependencyView, FlowchartView, VariableFlowView
+from .overview_view import OverviewView
 from codevision.space.space_view import SpaceView
 
 SECTIONS = (
@@ -111,6 +112,11 @@ class AnalysisPanel(Gtk.Box):
 
         self._section_placeholders: dict[str, Gtk.Widget] = {}
         for index, section in enumerate(SECTIONS):
+            if section == "Overview":
+                placeholder = OverviewView(on_source_navigate=on_source_navigate)
+                self.views.add_named(placeholder, f"section-{index}")
+                self._section_placeholders[section] = placeholder
+                continue
             if section == "AST":
                 placeholder = ASTView(on_source_navigate=on_source_navigate)
                 self.views.add_named(placeholder, f"section-{index}")
@@ -191,6 +197,9 @@ class AnalysisPanel(Gtk.Box):
 
     def set_project_root(self, project_root: Path | None) -> None:
         self._project_root = project_root
+        overview_view = self._section_placeholders.get("Overview")
+        if hasattr(overview_view, "set_project_root"):
+            overview_view.set_project_root(project_root)
         dependency_view = self._section_placeholders.get("Dependency")
         if hasattr(dependency_view, "set_project_root"):
             dependency_view.set_project_root(project_root)
@@ -217,6 +226,10 @@ class AnalysisPanel(Gtk.Box):
     ) -> None:
         self.source_text = source
         self.source_file_path = file_path
+        overview_view = self._section_placeholders["Overview"]
+        if isinstance(overview_view, OverviewView):
+            overview_view.set_source(source, file_path, language)
+
         ast_view = self._section_placeholders["AST"]
         if isinstance(ast_view, ASTView):
             ast_view.set_source(source, file_path, language)

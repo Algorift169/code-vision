@@ -65,6 +65,8 @@ class SpaceView(Gtk.Box):
         self._import_dialog: Gtk.FileChooserDialog | None = None
         self._dragged_import_item: ImportItem | GraphNodeItem | ShapeItem | None = None
         self._import_drag_origin = (0.0, 0.0)
+        self._forwarded_graph_nodes: dict[str, GraphNodeItem] = {}
+        self._forwarded_graph_edges: list[tuple[str, str, str]] = []
         self.zoom = SpaceZoom(self._apply_space_zoom)
 
         self.toolbar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
@@ -133,6 +135,14 @@ class SpaceView(Gtk.Box):
         self.board.set_vexpand(True)
         self.board.set_focusable(True)
         self.board.put(self.canvas, 0, 0)
+        self.graph_arrow_canvas = Gtk.DrawingArea()
+        self.graph_arrow_canvas.set_name("space-graph-arrow-canvas")
+        self.graph_arrow_canvas.set_hexpand(True)
+        self.graph_arrow_canvas.set_vexpand(True)
+        self.graph_arrow_canvas.set_can_target(False)
+        self.graph_arrow_canvas.set_draw_func(self._draw_graph_arrows)
+        self.board.put(self.graph_arrow_canvas, 0, 0)
+
         self.ink_canvas = Gtk.DrawingArea()
         self.ink_canvas.set_name("space-ink-canvas")
         self.ink_canvas.set_hexpand(True)
@@ -210,6 +220,8 @@ class SpaceView(Gtk.Box):
         self.canvas.set_content_height(self.zoom.to_pixels(self._canvas_height))
         self.ink_canvas.set_content_width(self.zoom.to_pixels(self._canvas_width))
         self.ink_canvas.set_content_height(self.zoom.to_pixels(self._canvas_height))
+        self.graph_arrow_canvas.set_content_width(self.zoom.to_pixels(self._canvas_width))
+        self.graph_arrow_canvas.set_content_height(self.zoom.to_pixels(self._canvas_height))
         self.board.set_size_request(
             self.zoom.to_pixels(self._canvas_width),
             self.zoom.to_pixels(self._canvas_height),
@@ -223,6 +235,7 @@ class SpaceView(Gtk.Box):
                 graph_item.x * self.zoom.scale,
                 graph_item.y * self.zoom.scale,
             )
+        self._refresh_forwarded_graph_arrows()
         for item in self.import_items:
             item.apply_zoom()
         for item in self.shape_items:
@@ -404,6 +417,7 @@ class SpaceView(Gtk.Box):
             self._ensure_import_extent(item)
         elif isinstance(item, GraphNodeItem):
             self._ensure_graph_item_extent(item)
+            self._refresh_forwarded_graph_arrows()
         else:
             self._ensure_shape_item_extent(item)
 
@@ -444,6 +458,64 @@ class SpaceView(Gtk.Box):
             self._set_canvas_extent("width", right)
         if bottom > self._canvas_height:
             self._set_canvas_extent("height", bottom)
+
+    def _refresh_forwarded_graph_arrows(self) -> None:
+        if hasattr(self, "graph_arrow_canvas"):
+            self.graph_arrow_canvas.queue_draw()
+
+    def _draw_graph_arrows(
+        self,
+        _area: Gtk.DrawingArea,
+        context,
+        _width: int,
+        _height: int,
+    ) -> None:
+        if not self._forwarded_graph_edges:
+            return
+
+        context.set_source_rgba(0.42, 0.68, 0.78, 0.95)
+        context.set_line_width(2.0 * self.zoom.scale)
+        context.select_font_face("Sans", 0, 0)
+        context.set_font_size(10.0 * self.zoom.scale)
+
+        for source_id, target_id, label in self._forwarded_graph_edges:
+            source = self._forwarded_graph_nodes.get(source_id)
+            target = self._forwarded_graph_nodes.get(target_id)
+            if source is None or target is None:
+                continue
+
+            source_x = self.zoom.to_pixels(source.x + source.width / 2)
+            source_y = self.zoom.to_pixels(source.y + source.height)
+            target_x = self.zoom.to_pixels(target.x + target.width / 2)
+            target_y = self.zoom.to_pixels(target.y)
+
+            if target.y < source.y:
+                source_y = self.zoom.to_pixels(source.y)
+                target_y = self.zoom.to_pixels(target.y + target.height)
+
+            middle_y = (source_y + target_y) / 2
+            context.move_to(source_x, source_y)
+            context.line_to(source_x, middle_y)
+            context.line_to(target_x, middle_y)
+            context.line_to(target_x, target_y)
+            context.stroke()
+
+            delta_x = target_x - (target_x)
+            delta_y = target_y - middle_y
+            length = max(1.0, math.hypot(delta_x, delta_y))
+            unit_x = delta_x / length
+            unit_y = delta_y / length
+            base_x = target_x - 8.0 * unit_x
+            base_y = target_y - 8.0 * unit_y
+            context.move_to(target_x, target_y)
+            context.line_to(base_x - 4.0 * unit_y, base_y + 4.0 * unit_x)
+            context.move_to(target_x, target_y)
+            context.line_to(base_x + 4.0 * unit_y, base_y - 4.0 * unit_x)
+            context.stroke()
+
+            if label:
+                context.move_to((source_x + target_x) / 2 + 6.0, middle_y - 4.0)
+                context.show_text(label[:80])
 
     def _build_color_button_content(self) -> Gtk.Box:
         content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
@@ -569,48 +641,13 @@ class SpaceView(Gtk.Box):
             graph_item = self.add_graph_node(node, position, scale)
             node_boxes[node.node_id] = graph_item
 
-        strokes: list[list[tuple[float, float]]] = []
-        for edge in graph.edges:
-            source = node_boxes.get(edge.source_id)
-            target = node_boxes.get(edge.target_id)
-            if source is None or target is None:
-                continue
-            start = (source.x + source.width / 2, source.y + source.height)
-            end = (target.x + target.width / 2, target.y)
-            middle_y = (start[1] + end[1]) / 2
-            strokes.append([start, (start[0], middle_y), (end[0], middle_y), end])
-            previous = (end[0], middle_y)
-            delta_x = end[0] - previous[0]
-            delta_y = end[1] - previous[1]
-            length = max(1.0, math.hypot(delta_x, delta_y))
-            unit_x, unit_y = delta_x / length, delta_y / length
-            base = (end[0] - 7.0 * unit_x, end[1] - 7.0 * unit_y)
-            strokes.append(
-                [
-                    end,
-                    (base[0] - 4.0 * unit_y, base[1] + 4.0 * unit_x),
-                    (base[0] + 4.0 * unit_y, base[1] - 4.0 * unit_x),
-                    end,
-                ]
-            )
-            if edge.label:
-                edge_label = self.add_text_box(
-                    edge.label,
-                    (
-                        (start[0] + end[0]) / 2 - 40.0,
-                        middle_y - 15.0,
-                    ),
-                )
-                edge_label.width = max(80.0, min(140.0, len(edge.label) * 8.0))
-                edge_label.height = 30.0
-                edge_label.apply_zoom()
-                self._ensure_text_box_extent(edge_label)
-        self.pen.add_strokes(strokes)
-        title_box = self.add_text_box(graph.title, (base_x, base_y))
-        title_box.width = 260.0
-        title_box.height = 36.0
-        title_box.apply_zoom()
-        self._ensure_text_box_extent(title_box)
+        self._forwarded_graph_nodes.update(node_boxes)
+        self._forwarded_graph_edges.extend(
+            (edge.source_id, edge.target_id, edge.label)
+            for edge in graph.edges
+            if edge.source_id in node_boxes and edge.target_id in node_boxes
+        )
+        self._refresh_forwarded_graph_arrows()
         return list(node_boxes.values())
 
     def add_graph_node(
@@ -901,12 +938,15 @@ class SpaceView(Gtk.Box):
             self._canvas_width = extent
             self.canvas.set_content_width(self.zoom.to_pixels(extent))
             self.ink_canvas.set_content_width(self.zoom.to_pixels(extent))
+            self.graph_arrow_canvas.set_content_width(self.zoom.to_pixels(extent))
         else:
             self._canvas_height = extent
             self.canvas.set_content_height(self.zoom.to_pixels(extent))
             self.ink_canvas.set_content_height(self.zoom.to_pixels(extent))
+            self.graph_arrow_canvas.set_content_height(self.zoom.to_pixels(extent))
         self.board.set_size_request(
             self.zoom.to_pixels(self._canvas_width),
             self.zoom.to_pixels(self._canvas_height),
         )
+        self._refresh_forwarded_graph_arrows()
         self._extending_canvas = False
