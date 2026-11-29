@@ -58,7 +58,7 @@ fi
 # 2. Update package database
 # --------------------------------------------------
 
-echo "[1/7] Updating package database..."
+echo "[1/8] Updating package database..."
 "${SUDO[@]}" apt-get update
 
 # --------------------------------------------------
@@ -66,7 +66,7 @@ echo "[1/7] Updating package database..."
 # --------------------------------------------------
 
 echo
-echo "[2/7] Installing system dependencies..."
+echo "[2/8] Installing system dependencies..."
 
 "${SUDO[@]}" apt-get install -y \
     python3 \
@@ -94,11 +94,35 @@ echo "[2/7] Installing system dependencies..."
     build-essential
 
 # --------------------------------------------------
-# 4. Verify Python
+# 4. Install Docker
 # --------------------------------------------------
 
 echo
-echo "[3/7] Checking Python..."
+echo "[3/8] Installing Docker..."
+
+"${SUDO[@]}" apt-get install -y docker.io containerd runc
+
+if command -v groupadd >/dev/null 2>&1; then
+    "${SUDO[@]}" groupadd -f docker
+fi
+
+INSTALL_USER="${SUDO_USER:-${USER:-}}"
+if [ -n "${INSTALL_USER}" ] && [ "${INSTALL_USER}" != "root" ] && command -v usermod >/dev/null 2>&1; then
+    "${SUDO[@]}" usermod -aG docker "${INSTALL_USER}"
+fi
+
+if command -v systemctl >/dev/null 2>&1 && systemctl list-unit-files docker.service >/dev/null 2>&1; then
+    "${SUDO[@]}" systemctl enable --now docker
+elif command -v service >/dev/null 2>&1; then
+    "${SUDO[@]}" service docker start >/dev/null 2>&1 || true
+fi
+
+# --------------------------------------------------
+# 5. Verify Python
+# --------------------------------------------------
+
+echo
+echo "[4/8] Checking Python..."
 
 python3 --version
 python3 -m pip --version
@@ -113,7 +137,7 @@ fi
 # --------------------------------------------------
 
 echo
-echo "[4/7] Creating Python virtual environment..."
+echo "[5/8] Creating Python virtual environment..."
 
 python3 -m venv --system-site-packages --upgrade "${VENV_DIR}"
 echo "Virtual environment ready: ${VENV_DIR}"
@@ -123,7 +147,7 @@ echo "Virtual environment ready: ${VENV_DIR}"
 # --------------------------------------------------
 
 echo
-echo "[5/7] Updating Python packaging tools..."
+echo "[6/8] Updating Python packaging tools..."
 
 "${VENV_DIR}/bin/python" -m pip install --upgrade pip setuptools wheel
 
@@ -132,7 +156,7 @@ echo "[5/7] Updating Python packaging tools..."
 # --------------------------------------------------
 
 echo
-echo "[6/7] Installing CodeVision and its declared development dependencies..."
+echo "[7/8] Installing CodeVision and its declared development dependencies..."
 
 "${VENV_DIR}/bin/python" -m pip install --editable '.[dev]'
 
@@ -141,9 +165,20 @@ echo "[6/7] Installing CodeVision and its declared development dependencies..."
 # --------------------------------------------------
 
 echo
-echo "[7/7] Verifying installation..."
+echo "[8/8] Verifying installation..."
 echo
 
+echo "---- Docker ----"
+docker --version
+if docker info >/dev/null 2>&1; then
+    echo "Docker daemon: running"
+elif [ "${EUID}" -ne 0 ] && [ -n "${INSTALL_USER:-}" ]; then
+    echo "Docker daemon: installed (log out and back in to use the docker group)"
+else
+    echo "Docker daemon: installed (start it with: sudo systemctl start docker)"
+fi
+
+echo
 echo "---- Python ----"
 "${VENV_DIR}/bin/python" --version
 
