@@ -84,8 +84,6 @@ class DependencyView(Gtk.Box):
         self._groups: dict[str, object] = {}
         self._external_group_counts: dict[str, int] = {}
         self._cycle_indices: set[int] = set()
-        self._detail_group_id: str | None = None
-        self._detail_directory_id: str | None = None
         self._group_ids: set[str] = set()
         self._group_positions: dict[str, tuple[float, float]] = {}
         self._file_positions: dict[str, tuple[float, float]] = {}
@@ -163,17 +161,14 @@ class DependencyView(Gtk.Box):
         top.append(self.pick_menu)
         top.append(self.picked_label)
         top.append(self.clear_pick_button)
-        self.append(top)
         graph_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
         graph_controls.append(self.mode_select)
         graph_controls.append(self.group_select)
         graph_controls.append(refresh)
-        self.append(graph_controls)
 
         self.search = Gtk.SearchEntry()
         self.search.set_placeholder_text("Find relationship: source -> target")
         self.search.connect("activate", self._on_search)
-        self.append(self.search)
 
         self.direction = self._dropdown(["Both directions", "Outgoing", "Incoming"])
         self.direction.set_tooltip_text("Explore incoming or outgoing relationships from the selected file")
@@ -181,10 +176,9 @@ class DependencyView(Gtk.Box):
         self.kind = self._dropdown(["All types", "Internal", "External", "Standard library", "Unresolved"])
         self.kind.set_tooltip_text("Filter by dependency type")
         self.kind.connect("notify::selected", self._on_filters_changed)
-        filters = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
-        filters.append(self.direction)
-        filters.append(self.kind)
-        self.append(filters)
+        filter_controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        filter_controls.append(self.direction)
+        filter_controls.append(self.kind)
 
         self.file_type = self._dropdown(["All files", "Header dependencies", "Source dependencies"])
         self.file_type.set_tooltip_text("Filter header or source dependencies")
@@ -198,12 +192,25 @@ class DependencyView(Gtk.Box):
         reset.add_css_class("theme-toolbar-button")
         reset.set_tooltip_text("Reset filters and selection")
         reset.connect("clicked", self._on_reset)
-        filters = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
-        filters.append(self.file_type)
-        filters.append(self.depth)
-        filters.append(self.cycles)
-        filters.append(reset)
-        self.append(filters)
+        file_filters = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        file_filters.append(self.file_type)
+        file_filters.append(self.depth)
+        cycle_filters = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=5)
+        cycle_filters.append(self.cycles)
+        cycle_filters.append(reset)
+
+        control_grid = Gtk.Grid()
+        control_grid.set_column_homogeneous(True)
+        control_grid.set_column_spacing(5)
+        control_grid.set_row_spacing(5)
+        control_grid.set_hexpand(True)
+        control_grid.attach(top, 0, 0, 1, 1)
+        control_grid.attach(graph_controls, 1, 0, 1, 1)
+        control_grid.attach(self.search, 0, 1, 1, 1)
+        control_grid.attach(filter_controls, 1, 1, 1, 1)
+        control_grid.attach(file_filters, 0, 2, 1, 1)
+        control_grid.attach(cycle_filters, 1, 2, 1, 1)
+        self.append(control_grid)
 
         self.metrics = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.metrics.set_hexpand(True)
@@ -238,30 +245,10 @@ class DependencyView(Gtk.Box):
         self.scroller.set_child(self.empty)
         self.append(self.scroller)
 
-        self.details_title = Gtk.Label(label="Dependency details")
-        self.details_title.add_css_class("complexity-panel-title")
-        self.details_title.set_halign(Gtk.Align.START)
-        self.append(self.details_title)
-        self.details = Gtk.Label(label="Select a directory group or file to inspect its relationships.")
-        self.details.set_halign(Gtk.Align.START)
-        self.details.set_wrap(True)
-        self.append(self.details)
-        self.detail_search = Gtk.SearchEntry()
-        self.detail_search.set_placeholder_text("Filter files in this group")
-        self.detail_search.set_visible(False)
-        self.detail_search.connect("changed", self._on_group_file_search)
-        self.append(self.detail_search)
-        self.details_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-        self.details_scroll = Gtk.ScrolledWindow()
-        self.details_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        self.details_scroll.set_max_content_height(116)
-        self.details_scroll.set_child(self.details_list)
-        self.append(self.details_scroll)
-
     @staticmethod
     def _dropdown(options: list[str]) -> Gtk.DropDown:
         control = Gtk.DropDown.new_from_strings(options)
-        control.set_hexpand(True)
+        control.set_halign(Gtk.Align.START)
         return control
 
     def set_project_root(self, root: Path | None, force: bool = False) -> None:
@@ -562,11 +549,6 @@ class DependencyView(Gtk.Box):
         if selected in projection.node_by_id:
             directory = projection.node_by_id[selected]
             self._selected_sources = set(directory.file_ids)
-            self._show_text(
-                f"{directory.relative_path}\n{directory.file_count} files · "
-                f"{selected_incoming} incoming · {selected_outgoing} outgoing"
-            )
-            self._show_directory_file_list(selected)
         self.status.set_text(
             f"Only Directories · {len(visible_ids)} directories · "
             f"{sum(len(indices) for pair, indices in edge_buckets.items() if pair in edge_depths)} file relationships"
@@ -623,48 +605,10 @@ class DependencyView(Gtk.Box):
                 incoming=edge_index in incoming_indices,
                 depth=edge_depth,
             ))
-        self._show_text(
-            f"{directory.relative_path}\n{directory.file_count} files · "
-            f"{len(edge_depths)} visible file relationships"
-        )
-        self._show_edge_list(tuple(edge_depths), edge_depths)
         self.status.set_text(
             f"Picked directory in All · {len(directory.file_ids)} files · "
             f"{len(edge_depths)} relationships · depth {depth or 'all'}"
         )
-
-    def _show_directory_file_list(self, directory_id: str) -> None:
-        self._detail_group_id = None
-        self._detail_directory_id = directory_id
-        self.detail_search.set_text("")
-        self.detail_search.set_visible(True)
-        self._populate_directory_files()
-
-    def _populate_directory_files(self) -> None:
-        directory_id = self._detail_directory_id
-        if directory_id is None:
-            return
-        self._clear_details_list()
-        file_ids = self._directory_projection.node_by_id[directory_id].file_ids
-        query = self.detail_search.get_text().strip().casefold()
-        matching = [
-            node_id for node_id in file_ids
-            if query in self._model.node_by_id[node_id].relative_path.casefold()
-        ]
-        for node_id in matching[:120]:
-            node = self._model.node_by_id[node_id]
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-            button = Gtk.Button(label=node.relative_path)
-            button.set_hexpand(True)
-            button.add_css_class("theme-toolbar-button")
-            button.connect("clicked", self._on_detail_file, node_id)
-            row.append(button)
-            self._append_open_file_action(node_id, row)
-            self.details_list.append(row)
-        if len(matching) > 120:
-            self.details_list.append(
-                Gtk.Label(label=f"Showing 120 of {len(matching)} files; refine the search.")
-            )
 
     @staticmethod
     def _directory_ui(directory_id: str) -> str:
@@ -734,9 +678,6 @@ class DependencyView(Gtk.Box):
                 incoming=index in incoming.edge_indices,
                 depth=neighborhood.edge_depths[index],
             ))
-        self._show_node_details(selected)
-        self._show_edge_list(neighborhood.edge_indices, neighborhood.edge_depths)
-        self._append_open_file_action(selected)
         self.status.set_text(f"Explore · {len(connected) - 1} related files · depth {depth or 'all'}")
 
     def _add_group_nodes(self, dimmed: bool = False, active: set[str] | None = None) -> None:
@@ -1109,7 +1050,7 @@ class DependencyView(Gtk.Box):
                         self._show_group_details(node.group_id)
                         self._render()
                     else:
-                        self._show_text(f"{node.label}\n{node.kind} dependency group")
+                        self.status.set_text(f"{node.label} · {node.kind} dependency group")
                     return
                 self._selected_node = node.node_id
                 if self._mode != "explore":
@@ -1191,105 +1132,23 @@ class DependencyView(Gtk.Box):
 
     def _show_group_details(self, group_id: str) -> None:
         summary = self._groups[group_id]
-        self._show_text(
-            f"{group_id}\n{len(summary.node_ids)} files · {summary.outgoing_count} outgoing · "
-            f"{summary.incoming_count} incoming · {summary.external_count} external"
+        self.status.set_text(
+            f"{group_id} · {len(summary.node_ids)} files · "
+            f"{summary.outgoing_count} outgoing · {summary.incoming_count} incoming"
         )
-        self._detail_group_id = group_id
-        self._detail_directory_id = None
-        self.detail_search.set_text("")
-        self.detail_search.set_visible(True)
-        self._populate_group_files()
-
-    def _populate_group_files(self) -> None:
-        group_id = self._detail_group_id
-        if group_id is None:
-            return
-        summary = self._groups[group_id]
-        self._clear_details_list()
-        query = self.detail_search.get_text().strip().casefold()
-        matching = [
-            node_id for node_id in summary.node_ids
-            if query in self._model.node_by_id[node_id].relative_path.casefold()
-        ]
-        for node_id in matching[:120]:
-            node = self._model.node_by_id[node_id]
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-            button = Gtk.Button(label=node.relative_path)
-            button.set_hexpand(True)
-            button.add_css_class("theme-toolbar-button")
-            button.connect("clicked", self._on_detail_file, node_id)
-            row.append(button)
-            self._append_open_file_action(node_id, row)
-            self.details_list.append(row)
-        if len(matching) > 120:
-            self.details_list.append(Gtk.Label(label=f"Showing 120 of {len(matching)} files; refine the filter."))
-
-    def _on_group_file_search(self, _entry: Gtk.SearchEntry) -> None:
-        if self._detail_group_id is not None:
-            self._populate_group_files()
-        elif getattr(self, "_detail_directory_id", None) is not None:
-            self._populate_directory_files()
-
-    def _show_node_details(self, node_id: str) -> None:
-        self._detail_group_id = None
-        self._detail_directory_id = None
-        self.detail_search.set_visible(False)
-        node = self._model.node_by_id[node_id]
-        counts = self._model.node_counts(node_id)
-        self._show_text(
-            f"{node.relative_path}\n{counts['direct_dependencies']} direct · "
-            f"{counts['incoming_dependencies']} incoming · {counts['outgoing_dependencies']} outgoing · "
-            f"{counts['transitive_dependencies']} transitive · {counts['external_dependencies']} external · "
-            f"{'in a cycle' if counts['circular'] else 'not in a detected cycle'}"
-        )
-
-    def _show_edge_list(
-        self, indices: tuple[int, ...], edge_depths: dict[int, int] | None = None
-    ) -> None:
-        self._clear_details_list()
-        for index in indices[:80]:
-            path_depth = edge_depths.get(index, 1) if edge_depths is not None else 1
-            label = self._edge_description(index)
-            if path_depth > 1:
-                label += f" · path depth {path_depth} (direct edge)"
-            button = Gtk.Button(label=label)
-            button.add_css_class("theme-toolbar-button")
-            button.connect("clicked", self._on_edge_detail, index, path_depth)
-            self.details_list.append(button)
 
     def _show_bundle_details(self, edge: _Edge) -> None:
         source = self._node_by_id[edge.source].label
         target = self._node_by_id[edge.target].label
-        self._show_text(f"Bundle · {len(edge.indices)} relationships\n{source} -> {target}\nClick again to collapse")
-        self._show_edge_list(edge.indices)
+        self.status.set_text(
+            f"Bundle · {len(edge.indices)} relationships · {source} -> {target}"
+        )
 
     def _show_edge_details(self, index: int, path_depth: int | None = None) -> None:
-        self._detail_group_id = None
-        self._detail_directory_id = None
-        self.detail_search.set_visible(False)
         description = self._edge_description(index)
         if path_depth is not None and path_depth > 1:
-            description += f"\nDirect edge found at traversal depth {path_depth}."
-        self._show_text(description)
-        self._show_edge_list((index,))
-        self._append_open_file_action(self._model.graph.edges[index].source)
-
-    def _append_open_file_action(self, node_id: str, parent: Gtk.Box | None = None) -> None:
-        if self._on_file_navigate is None:
-            return
-        node = self._model.node_by_id.get(node_id)
-        if node is None:
-            return
-        button = Gtk.Button.new_from_icon_name("document-open-symbolic")
-        button.add_css_class("theme-toolbar-button")
-        button.set_tooltip_text(f"Open {node.relative_path}")
-        button.connect("clicked", self._on_open_file, node.file_path)
-        (parent or self.details_list).append(button)
-
-    def _on_open_file(self, _button: Gtk.Button, file_path: Path) -> None:
-        if self._on_file_navigate is not None:
-            self._on_file_navigate(file_path)
+            description += f" · traversal depth {path_depth}"
+        self.status.set_text(description)
 
     def _edge_description(self, index: int) -> str:
         edge = self._model.graph.edges[index]
@@ -1299,26 +1158,12 @@ class DependencyView(Gtk.Box):
         target_name = target.relative_path if target else edge.target
         return f"{source_name} -> {target_name} · {edge.kind} · {edge.import_name} · line {edge.line} · direct"
 
-    def _show_text(self, text: str) -> None:
-        self.details.set_text(text)
-
-    def _clear_details_list(self) -> None:
-        for child in list(self.details_list):
-            self.details_list.remove(child)
-
-    def _on_detail_file(self, _button: Gtk.Button, node_id: str) -> None:
-        self._on_pick_selected(_button, "file", node_id)
-
-    def _on_edge_detail(self, _button: Gtk.Button, index: int, path_depth: int = 1) -> None:
-        self._show_edge_details(index, path_depth)
-
     def _on_search(self, entry: Gtk.SearchEntry) -> None:
         if self._model is None:
             return
         matches = self._model.relationship(entry.get_text())
         if not matches:
-            self._show_text(f"No matching relationship: {entry.get_text()}")
-            self.status.set_text("No matching relationship")
+            self.status.set_text(f"No matching relationship: {entry.get_text()}")
             return
         index = matches[0]
         edge = self._model.graph.edges[index]

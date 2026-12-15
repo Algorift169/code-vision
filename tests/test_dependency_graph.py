@@ -426,9 +426,8 @@ def test_dependency_view_progressively_discloses_group_and_node_relationships(tm
     view._render()
     assert "pkg/a.py" in view._node_by_id
     view._show_group_details("pkg")
-    view.detail_search.set_text("a.py")
-    assert len(list(view.details_list)) == 1
-    view._on_detail_file(None, "pkg/a.py")
+    assert "pkg" in view.status.get_text()
+    view._on_pick_selected(None, "file", "pkg/a.py")
     assert view._mode == "explore"
     assert {
         (view._model.graph.edges[index].source, view._model.graph.edges[index].target)
@@ -514,7 +513,7 @@ def test_dependency_view_search_and_composed_filters(tmp_path: Path) -> None:
 
     assert view._mode == "explore"
     assert view._selected_node == "pkg/a.py"
-    assert "pkg/a.py -> pkg/b.py" in view.details.get_text()
+    assert "pkg/a.py -> pkg/b.py" in view.status.get_text()
     assert view._focus_edges
 
     view.kind.set_selected(1)
@@ -527,7 +526,7 @@ def test_dependency_view_search_and_composed_filters(tmp_path: Path) -> None:
     assert not view.cycles.get_active()
     view.search.set_text("missing.py -> nowhere.py")
     view._on_search(view.search)
-    assert "No matching relationship" in view.details.get_text()
+    assert "No matching relationship" in view.status.get_text()
 
 
 def test_dependency_view_caps_dense_overview_but_preserves_full_map(tmp_path: Path) -> None:

@@ -8,8 +8,9 @@ set -Eeuo pipefail
 
 APP_NAME="CodeVision"
 IMAGE_NAME="codevision"
-VERSION="${1:-0.1.0}"
+VERSION="${1:-1.0.0}"
 ARCHIVE_NAME="CodeVision-v${VERSION}-linux-amd64.tar.gz"
+OUTER_ARCHIVE_NAME="CodeVision-v${VERSION}.tar.gz"
 
 SCRIPTS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPTS_DIR}/.." && pwd)"
@@ -154,8 +155,7 @@ cat > RELEASE.txt <<EOF
 ${APP_NAME} v${VERSION}
 Docker Distribution
 
-Docker image:
-${IMAGE_NAME}:${VERSION}
+Docker image: ${IMAGE_NAME}:${VERSION}
 
 Archive:
 ${ARCHIVE_NAME}
@@ -203,12 +203,15 @@ if [[ -n "${WAYLAND_DISPLAY:-}" && -n "${XDG_RUNTIME_DIR:-}" ]]; then
     WAYLAND_ARGS=(-e "WAYLAND_DISPLAY=${WAYLAND_DISPLAY}" -e "XDG_RUNTIME_DIR=/tmp/runtime" -e GDK_BACKEND=wayland -v "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}:/tmp/runtime/${WAYLAND_DISPLAY}:rw")
 fi
 if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
-    docker run --rm "${WAYLAND_ARGS[@]}" -v "$project:/workspace/project" "$image" cv /workspace/project
+    docker run --rm "${WAYLAND_ARGS[@]}" -v "$project:/workspace/project:rw" "$image" /workspace/project
 else
-    docker run --rm "${DISPLAY_ARGS[@]}" -e GDK_BACKEND=x11 -v "$project:/workspace/project" "$image" cv /workspace/project
+    docker run --rm "${DISPLAY_ARGS[@]}" -e GDK_BACKEND=x11 -v "$project:/workspace/project:rw" "$image" /workspace/project
 fi
 EOF
 chmod 755 "$RELEASE_DIR/run-linux.sh"
+
+cp "${ROOT_DIR}/scripts/install-release.sh" "$RELEASE_DIR/install.sh"
+chmod 755 "$RELEASE_DIR/install.sh"
 
 # ------------------------------------------
 # Generate final package
@@ -218,11 +221,14 @@ echo "[5/5] Creating release package..."
 
 cd "$RELEASE_ROOT"
 
-tar -czf "${ARCHIVE_NAME}" "CodeVision-v${VERSION}"
+OUTER_ARCHIVE="$RELEASE_ROOT/$OUTER_ARCHIVE_NAME"
+tar -czf "$OUTER_ARCHIVE" "CodeVision-v${VERSION}"
 
 # Validate final package
-gzip -t "${ARCHIVE_NAME}"
-tar -tzf "${ARCHIVE_NAME}" >/dev/null
+gzip -t "$OUTER_ARCHIVE"
+tar -tzf "$OUTER_ARCHIVE" >/dev/null
+
+sha256sum "$OUTER_ARCHIVE" > "${OUTER_ARCHIVE}.sha256"
 
 # Remove temporary release directory
 rm -rf "$RELEASE_DIR"
@@ -234,8 +240,8 @@ echo "=========================================="
 echo "       RELEASE CREATED SUCCESSFULLY"
 echo "=========================================="
 echo
-echo "Release : ${RELEASE_ROOT}/${ARCHIVE_NAME}"
-echo "Size    : $(du -h "${ARCHIVE_NAME}" | cut -f1)"
+echo "Release : $OUTER_ARCHIVE"
+echo "Size    : $(du -h "$OUTER_ARCHIVE" | cut -f1)"
 echo
 echo "Checksum:"
 cd "$RELEASE_ROOT"
