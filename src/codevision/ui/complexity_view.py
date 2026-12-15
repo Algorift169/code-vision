@@ -36,6 +36,7 @@ class ComplexityView(Gtk.Box):
         self._search_text = ""
         self._risk_filter = "all"
         self._category_filter = "all"
+        self._category_metric = "cyclomatic"
         self._sort_key = "cyclomatic"
         self._sort_desc = True
         self._last_analyzed = datetime.now()
@@ -244,7 +245,11 @@ class ComplexityView(Gtk.Box):
             functions = [item for item in functions if item.risk.lower() == self._risk_filter]
         if self._category_filter != "all":
             functions = [
-                item for item in functions if self._classify_metric(item.cyclomatic).lower() == self._category_filter.lower()
+                item for item in functions
+                if self._classify_metric(
+                    getattr(item, self._category_metric),
+                    self._category_metric,
+                ).lower() == self._category_filter.lower()
             ]
 
         sort_key = self._sort_key
@@ -283,6 +288,7 @@ class ComplexityView(Gtk.Box):
         if not button.get_active():
             return
         self._category_filter = "all" if label == "All" else label
+        self._category_metric = "cyclomatic"
         self._apply_filters()
 
     def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
@@ -298,7 +304,14 @@ class ComplexityView(Gtk.Box):
         total_functions = len(report.functions)
         average_cyclomatic = report.average_cyclomatic
         average_cognitive = report.average_cognitive
-        high_risk = sum(1 for fn in report.functions if fn.risk in {"high"})
+        high_cyclomatic = sum(
+            1 for fn in report.functions
+            if self._classify_metric(fn.cyclomatic) in {"High", "Very High"}
+        )
+        very_high_cognitive = sum(
+            1 for fn in report.functions
+            if self._classify_metric(fn.cognitive, "cognitive") == "Very High"
+        )
         highest = report.highest_complexity
         if highest is None:
             highest_name = "N/A"
@@ -311,8 +324,9 @@ class ComplexityView(Gtk.Box):
             ("Total Functions", str(total_functions), "Functions analyzed", "low"),
             ("Average Cyclomatic", f"{average_cyclomatic:.1f}", self._classify_metric(average_cyclomatic), "low"),
             ("Average Cognitive", f"{average_cognitive:.1f}", self._classify_metric(average_cognitive, "cognitive"), "moderate"),
-            ("High Complexity", f"{high_risk}", f"{(high_risk / total_functions * 100):.0f}% of functions", "high"),
-            ("Highest Complexity", highest_name, f"{highest_value} cyclomatic", "high"),
+            ("High Cyclomatic", f"{high_cyclomatic}", f"{(high_cyclomatic / total_functions * 100):.0f}% of functions", "high"),
+            ("Very High Cognitive", f"{very_high_cognitive}", f"{(very_high_cognitive / total_functions * 100):.0f}% of functions", "high"),
+            ("Highest Cyclomatic", highest_name, f"{highest_value} cyclomatic", "high"),
         ]
 
         for title, value, subtitle, tone in cards:
@@ -380,7 +394,7 @@ class ComplexityView(Gtk.Box):
                 button = Gtk.Button(label=f"{label_name}")
                 button.add_css_class("complexity-chart-button")
                 button.set_tooltip_text(f"{count} functions ({(count / total) * 100:.0f}%)")
-                button.connect("clicked", self._on_distribution_clicked, label_name)
+                button.connect("clicked", self._on_distribution_clicked, label_name, metric_name)
                 bar = Gtk.ProgressBar()
                 bar.set_fraction(count / total if total else 0)
                 bar.add_css_class(f"complexity-bar-{label_name.lower().replace(' ', '-')}")
@@ -392,8 +406,14 @@ class ComplexityView(Gtk.Box):
                 panel.append(row)
             self.distribution_box.append(panel)
 
-    def _on_distribution_clicked(self, button: Gtk.Button, category: str) -> None:
+    def _on_distribution_clicked(
+        self,
+        button: Gtk.Button,
+        category: str,
+        metric_name: str,
+    ) -> None:
         self._category_filter = category
+        self._category_metric = metric_name
         self._apply_filters()
 
     def _render_function_table(self, functions) -> None:
@@ -421,7 +441,10 @@ class ComplexityView(Gtk.Box):
             name_label = Gtk.Label(label=item.name)
             name_label.set_xalign(0)
             name_label.set_hexpand(True)
-            location_label = Gtk.Label(label=f"{self._file_path.name if self._file_path else 'source'}:{item.line}")
+            end_line = item.end_line if item.end_line > item.line else item.line
+            location_label = Gtk.Label(
+                label=f"{self._file_path.name if self._file_path else 'source'}:{item.line}-{end_line}"
+            )
             cyclo_label = Gtk.Label(label=str(item.cyclomatic))
             cognitive_label = Gtk.Label(label=str(item.cognitive))
             time_label = Gtk.Label(label=item.time_complexity)
@@ -453,7 +476,7 @@ class ComplexityView(Gtk.Box):
                 node_type="function_definition",
                 display_name=item.name,
                 source_text=item.name,
-                location=SourceLocation(item.line, 1, item.line, 1, 0, 0),
+                location=SourceLocation(item.line, 1, item.end_line, 1, 0, 0),
             )
             self._on_source_navigate(node)
 
@@ -477,7 +500,15 @@ class ComplexityView(Gtk.Box):
             return
 
         self.details_title.set_text(item.name)
-        summary = Gtk.Label(label=f"Source: {self._file_path.name if self._file_path else 'Unknown'}:{item.line}\nRisk: {item.risk.title()}\nTime: {item.time_complexity} | Space: {item.space_complexity}")
+        end_line = item.end_line if item.end_line > item.line else item.line
+        summary = Gtk.Label(
+            label=(
+                f"Source: {self._file_path.name if self._file_path else 'Unknown'}:{item.line}-{end_line}\n"
+                f"Risk: {item.risk.title()}\n"
+                f"Time: {item.time_complexity} ({item.time_confidence} confidence) | "
+                f"Space: {item.space_complexity} ({item.space_confidence} confidence)"
+            )
+        )
         summary.set_wrap(True)
         summary.add_css_class("complexity-details-summary")
         self.details_content.append(summary)
@@ -485,6 +516,8 @@ class ComplexityView(Gtk.Box):
         metric_rows = [
             ("Cyclomatic", str(item.cyclomatic)),
             ("Cognitive", str(item.cognitive)),
+            ("Time Confidence", item.time_confidence.title()),
+            ("Space Confidence", item.space_confidence.title()),
             ("Maintainability", f"{item.maintainability:.1f}" if item.maintainability is not None else "Unknown"),
             ("Risk", item.risk.title()),
         ]
@@ -553,7 +586,7 @@ class ComplexityView(Gtk.Box):
                 node_type="function_definition",
                 display_name=item.name,
                 source_text=item.name,
-                location=SourceLocation(item.line, 1, item.line, 1, 0, 0),
+                location=SourceLocation(item.line, 1, item.end_line, 1, 0, 0),
             )
             self._on_source_navigate(node)
 

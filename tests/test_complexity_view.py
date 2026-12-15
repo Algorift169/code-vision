@@ -32,3 +32,25 @@ def compute(items):
     assert complexity_view._report.functions
     assert complexity_view._report.functions[0].name == "compute"
     assert len(list(complexity_view.summary)) > 0
+
+
+def test_complexity_dashboard_uses_metric_specific_labels_and_filters(tmp_path: Path) -> None:
+    panel = AnalysisPanel()
+    complexity_view = panel._section_placeholders["Complexity"]
+    complexity_view.set_source(
+        "def compute(items):\n    for item in items:\n        print(item)\n",
+        tmp_path / "sample.py",
+        "python",
+    )
+
+    card_titles = [
+        list(card)[0].get_text()
+        for card in list(complexity_view.summary)
+    ]
+    assert "High Cyclomatic" in card_titles
+    assert "Very High Cognitive" in card_titles
+    assert "High Complexity" not in card_titles
+
+    complexity_view._on_distribution_clicked(None, "High", "cognitive")
+    assert complexity_view._category_filter == "High"
+    assert complexity_view._category_metric == "cognitive"

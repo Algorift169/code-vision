@@ -11,10 +11,17 @@ class FunctionComplexity:
     file_path: Path | None = None
     language: str = "unknown"
     line: int = 1
+    end_line: int = 1
     cyclomatic: int = 1
     cognitive: int = 0
     time_complexity: str = "O(1)"
+    time_confidence: str = "high"
+    time_evidence: list[str] = field(default_factory=list)
+    cognitive_evidence: list[str] = field(default_factory=list)
+    cyclomatic_evidence: list[str] = field(default_factory=list)
     space_complexity: str = "O(1)"
+    space_confidence: str = "high"
+    space_evidence: list[str] = field(default_factory=list)
     maintainability: float | None = None
     halstead_volume: float | None = None
     risk: str = "low"
