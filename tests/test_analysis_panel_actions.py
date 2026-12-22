@@ -23,6 +23,7 @@ from codevision.actions.helpers import graph_snapshot_for
 from codevision.ui.analysis_panel import AnalysisPanel
 from codevision.ui.widgets.menu import ContextMenu
 from codevision.ui.widgets.menu_context import MenuContext
+from codevision.space.graph_data import GraphEdgeData, GraphNodeData, GraphSnapshot
 from codevision.space.shape_item import ShapeItem
 from codevision.shape import SHAPES
 
@@ -265,6 +266,33 @@ def test_clear_screen_only_clears_space_board(tmp_path) -> None:
     assert space.pen.can_undo
     space.pen.undo()
     assert space.pen.strokes
+
+
+def test_clear_screen_removes_forwarded_graph_arrows() -> None:
+    panel = AnalysisPanel()
+    space = panel._section_placeholders["Space"]
+    panel.select_section("Space")
+    space.add_graph(
+        GraphSnapshot(
+            "Test Graph",
+            (
+                GraphNodeData("a", "A", "", 0, 0, 120, 60),
+                GraphNodeData("b", "B", "", 0, 160, 120, 60),
+            ),
+            (GraphEdgeData("a", "b", "calls"),),
+        )
+    )
+    context = MenuContext(
+        widget=space.board,
+        kind="analysis-panel",
+        analysis_panel=panel,
+    )
+
+    clear_screen.run(context)
+
+    assert space.graph_items == []
+    assert space._forwarded_graph_nodes == {}
+    assert space._forwarded_graph_edges == []
 
 
 def test_change_color_opens_palette_for_the_target_text_box(monkeypatch) -> None:

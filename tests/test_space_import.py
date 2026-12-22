@@ -85,7 +85,12 @@ def test_imported_file_cards_move_smoothly_at_zoom(tmp_path: Path) -> None:
     item = space.import_files([document], (20.0, 30.0))[0]
 
     space.zoom.scale = 1.25
-    item.apply_zoom()
+    space._apply_space_zoom()
+    transform = space.board.get_child_transform(item)
+    assert transform is not None
+    _, _, _, _, x, y = transform.to_2d()
+    assert (x, y) == (25.0, 37.5)
+
     space._dragged_import_item = item
     space._import_drag_origin = (item.x, item.y)
     space._on_import_drag_update(None, 2.5, 1.5)
@@ -95,6 +100,24 @@ def test_imported_file_cards_move_smoothly_at_zoom(tmp_path: Path) -> None:
     assert transform is not None
     _, _, _, _, x, y = transform.to_2d()
     assert (x, y) == (27.5, 39.0)
+
+
+def test_imported_item_drag_does_not_shift_board_focus(tmp_path: Path, monkeypatch) -> None:
+    document = tmp_path / "notes.docx"
+    document.write_bytes(b"document")
+    space = AnalysisPanel()._section_placeholders["Space"]
+    item = space.import_files([document], (20.0, 30.0))[0]
+    focus_calls: list[bool] = []
+    monkeypatch.setattr(space.board, "grab_focus", lambda: focus_calls.append(True))
+    monkeypatch.setattr(space.board, "pick", lambda *_args, **_kwargs: item)
+
+    class Gesture:
+        def set_state(self, _state) -> None:
+            pass
+
+    space._on_import_drag_begin(Gesture(), 0.0, 0.0)
+
+    assert focus_calls == []
 
 
 def test_imported_files_do_not_block_space_drawing_or_text(tmp_path: Path) -> None:

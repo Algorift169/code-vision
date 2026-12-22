@@ -238,6 +238,11 @@ class SpaceView(Gtk.Box):
         self._refresh_forwarded_graph_arrows()
         for item in self.import_items:
             item.apply_zoom()
+            self.board.move(
+                item,
+                item.x * self.zoom.scale,
+                item.y * self.zoom.scale,
+            )
         for item in self.shape_items:
             item.apply_zoom()
             self.board.move(
@@ -391,7 +396,6 @@ class SpaceView(Gtk.Box):
         self._import_drag_origin = (picked.x, picked.y)
         gesture.set_state(Gtk.EventSequenceState.CLAIMED)
         self._clear_text_box_highlight()
-        self.board.grab_focus()
 
     def _on_import_drag_update(
         self,
@@ -819,6 +823,9 @@ class SpaceView(Gtk.Box):
             self.remove_board_item(item)
         for item in tuple(self.shape_items):
             self.remove_board_item(item)
+        self._forwarded_graph_nodes.clear()
+        self._forwarded_graph_edges.clear()
+        self._refresh_forwarded_graph_arrows()
         self.import_status.set_visible(False)
 
     def _set_active_text_box(self, text_box: TextBox) -> None:
@@ -843,8 +850,10 @@ class SpaceView(Gtk.Box):
 
     def _on_toolbar_button_clicked(self, button: Gtk.Widget) -> None:
         self._clear_text_box_highlight()
-        self.board.grab_focus()
-        if getattr(button, "get_label", lambda: None)() == "Export":
+        label = getattr(button, "get_label", lambda: None)()
+        if label not in ("Zoom In", "Zoom Out"):
+            self.board.grab_focus()
+        if label == "Export":
             root = self.get_root()
             if not isinstance(root, Gtk.Window):
                 self._show_import_status("Open Space in a window to export it.")

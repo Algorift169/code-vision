@@ -31,6 +31,17 @@ def test_analysis_panel_zoom_controls_also_zoom_space() -> None:
     assert space.zoom.scale == 1.0
 
 
+def test_toolbar_zoom_does_not_shift_board_focus(monkeypatch) -> None:
+    panel = AnalysisPanel()
+    space = panel._section_placeholders["Space"]
+    focus_calls: list[bool] = []
+    monkeypatch.setattr(space.board, "grab_focus", lambda: focus_calls.append(True))
+
+    space._on_toolbar_button_clicked(space.tool_buttons["Zoom In"])
+
+    assert focus_calls == []
+
+
 def test_space_zoom_clamps_and_transforms_pointer_coordinates() -> None:
     panel = AnalysisPanel()
     space = panel._section_placeholders["Space"]
