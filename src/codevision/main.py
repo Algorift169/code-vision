@@ -49,7 +49,11 @@ def _resolve_target(argument: str | None) -> Path | None:
         return None
     target = Path(argument).expanduser()
     if not target.is_absolute():
-        target = Path.cwd() / target
+        try:
+            working_directory = Path.cwd()
+        except OSError:
+            working_directory = Path.home()
+        target = working_directory / target
     target = target.resolve()
     if not target.exists():
         print(f"CodeVision: path does not exist: {target}", file=sys.stderr)

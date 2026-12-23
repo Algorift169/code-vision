@@ -8,3 +8,4 @@ dist/
 src/**/__pycache__/
 src/*.egg-info/
 .ui.log
+releases/**/*.tar

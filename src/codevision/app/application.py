@@ -56,7 +56,14 @@ def resolve_command_line_target(command_line: Gio.ApplicationCommandLine) -> Pat
     candidate = Path(arguments[-1]).expanduser()
     if not candidate.is_absolute():
         invoking_cwd = command_line.get_cwd()
-        candidate = (Path(invoking_cwd) if invoking_cwd else Path.cwd()) / candidate
+        if invoking_cwd:
+            base = Path(invoking_cwd)
+        else:
+            try:
+                base = Path.cwd()
+            except OSError:
+                base = Path.home()
+        candidate = base / candidate
     candidate = candidate.resolve()
     return candidate if candidate.exists() else None
 

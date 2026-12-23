@@ -10,6 +10,27 @@ def test_resolve_target_accepts_relative_directory(tmp_path: Path, monkeypatch) 
     assert _resolve_target("project with spaces") == (tmp_path / "project with spaces").resolve()
 
 
+def test_command_line_target_falls_back_when_current_directory_is_deleted(
+    tmp_path: Path, monkeypatch
+) -> None:
+    old_cwd = tmp_path / "deleted"
+    old_cwd.mkdir()
+    monkeypatch.chdir(old_cwd)
+    old_cwd.rmdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    target = tmp_path / "Desktop" / "cachyOS"
+    target.mkdir(parents=True)
+
+    class CommandLine:
+        def get_arguments(self) -> list[str]:
+            return ["cv", "Desktop/cachyOS"]
+
+        def get_cwd(self) -> str | None:
+            return None
+
+    assert resolve_command_line_target(CommandLine()) == target.resolve()  # type: ignore[arg-type]
+
+
 def test_relative_target_resolves_from_explicit_shell_directory(tmp_path: Path) -> None:
     shell_directory = tmp_path / "code-vision"
     source_directory = shell_directory / "src"
@@ -43,6 +64,20 @@ def test_resolve_target_accepts_file(tmp_path: Path) -> None:
     source = tmp_path / "main.py"
     source.write_text("print('ok')\n", encoding="utf-8")
     assert _resolve_target(str(source)) == source.resolve()
+
+
+def test_relative_target_falls_back_when_current_directory_is_deleted(
+    tmp_path: Path, monkeypatch
+) -> None:
+    old_cwd = tmp_path / "deleted"
+    old_cwd.mkdir()
+    monkeypatch.chdir(old_cwd)
+    old_cwd.rmdir()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    target = tmp_path / "Desktop" / "cachyOS"
+    target.mkdir(parents=True)
+
+    assert _resolve_target("Desktop/cachyOS") == target.resolve()
 
 
 def test_resolve_target_rejects_missing_path(tmp_path: Path, capsys) -> None:
