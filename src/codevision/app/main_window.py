@@ -34,6 +34,8 @@ from ..ui.widgets.project_menu import ProjectMenuButton
 from ..ui.widgets.terminal_menu import TerminalMenuButton
 from ..ui.widgets.theme_menu import ThemeMenu
 from ..ui.widgets.view_menu import ViewMenuButton
+from .help_content import GUIDE_TEXT
+from .shortcuts import shortcut_accelerators, shortcuts_by_category
 
 STYLESHEETS = (
     "main-window.css",
@@ -301,6 +303,9 @@ class CodeVisionWindow(Gtk.ApplicationWindow):
         self._install_file_actions(application)
         self._install_edit_actions(application)
         self._install_view_actions(application)
+        self._install_terminal_actions(application)
+        self._install_project_actions(application)
+        self._install_help_actions(application)
         self._auto_save_source = GLib.timeout_add_seconds(2, self._auto_save_documents)
         self._context_menu_root = box
         self.context_menu = ContextMenu(
@@ -805,43 +810,49 @@ layout after exiting focus mode. The view menu is updated after
             Gio.AppInfo.launch_default_for_uri,
         )
 
-    """Creates and presents a modal dialog containing keyboard shortcuts.
-    It adds a Close button, formats the shortcut list in a left-aligned label,
-    and displays the dialog relative to this window.
-    """
-    def show_shortcuts_dialog(self) -> None:
-        dialog = Gtk.Dialog(title="Keyboard Shortcuts", transient_for=self, modal=True)
+    def _show_text_dialog(self, title: str, text: str) -> None:
+        dialog = Gtk.Dialog(title=title, transient_for=self, modal=True)
         dialog.add_button("Close", Gtk.ResponseType.CLOSE)
+        dialog.set_default_size(760, 620)
+        dialog.connect("response", lambda current, _response: current.destroy())
         content = dialog.get_content_area()
         content.set_margin_top(16)
         content.set_margin_bottom(16)
         content.set_margin_start(16)
         content.set_margin_end(16)
-        text = Gtk.Label(
-            label="Save: Ctrl+S\nFind: Ctrl+F\nUndo: Ctrl+Z\nRedo: Ctrl+Y\nFull Screen: F11\nZoom In: Ctrl++\nZoom Out: Ctrl+-\nReset Zoom: Ctrl+0"
-        )
-        text.set_xalign(0)
-        content.append(text)
+
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_hexpand(True)
+        scroller.set_vexpand(True)
+        scroller.set_min_content_width(700)
+        scroller.set_min_content_height(520)
+
+        label = Gtk.Label(label=text)
+        label.set_xalign(0)
+        label.set_yalign(0)
+        label.set_wrap(True)
+        label.set_selectable(True)
+        label.set_max_width_chars(94)
+        scroller.set_child(label)
+        content.append(scroller)
         dialog.present()
 
-    """Creates and presents a short getting-started dialog.
-    The text lists basic project, editing, view, terminal, and theme actions;
-    the modal dialog keeps interaction focused until it is closed.
-    """
+    """Creates and presents a modal dialog containing all registered shortcuts."""
+    def show_shortcuts_dialog(self) -> None:
+        lines: list[str] = ["CODEVISION KEYBOARD SHORTCUTS"]
+        for category, shortcuts in shortcuts_by_category().items():
+            lines.append("")
+            lines.append(category.upper())
+            lines.extend(
+                f"{shortcut.label}: {shortcut.display}"
+                for shortcut in shortcuts
+            )
+        self._show_text_dialog("Keyboard Shortcuts", "\n".join(lines))
+
+    """Creates and presents the complete CodeVision project guide."""
     def show_guide_dialog(self) -> None:
-        dialog = Gtk.Dialog(title="CodeVision Guide", transient_for=self, modal=True)
-        dialog.add_button("Close", Gtk.ResponseType.CLOSE)
-        content = dialog.get_content_area()
-        content.set_margin_top(16)
-        content.set_margin_bottom(16)
-        content.set_margin_start(16)
-        content.set_margin_end(16)
-        text = Gtk.Label(
-            label="Getting Started\n\n- Open a folder\n- Edit files\n- Use View toggles for panels\n- Run code via Terminal\n- Use theme switching for visual styling"
-        )
-        text.set_xalign(0)
-        content.append(text)
-        dialog.present()
+        self._show_text_dialog("CodeVision Guide", GUIDE_TEXT)
 
     """Opens the project's issue-tracker URL through the system browser.
     This delegates browser selection and URL handling to GTK's AppInfo API.
@@ -1459,38 +1470,44 @@ layout after exiting focus mode. The view menu is updated after
         editor.source_view.grab_focus()
         self.center_stack.set_visible_child_name("editor")
 
-    """Creates the window's file actions and assigns keyboard accelerators.
-    It pairs action names with methods, connects each GTK action to its callback,
-    adds actions to the window, then registers shortcuts such as Ctrl+S.
-    """
-    def _install_file_actions(self, application: Gtk.Application) -> None:
-        actions: tuple[tuple[str, Callable[[], None]], ...] = (
-            ("new-file", self.new_file),
-            ("open-file", self.open_file_dialog),
-            ("open-folder", self.open_folder_dialog),
-            ("save", self.save_current_file),
-            ("save-as", self.save_file_as),
-            ("close-editor", self.close_active_editor),
-        )
+    def _install_window_actions(
+        self,
+        actions: tuple[tuple[str, Callable[[], None]], ...],
+    ) -> None:
         for name, callback in actions:
             action = Gio.SimpleAction.new(name, None)
             action.connect("activate", lambda _action, _parameter, cb=callback: cb())
             self.add_action(action)
 
-        for action_name, accelerators in (
-            ("new-file", ["<Primary>n"]),
-            ("open-file", ["<Primary>o"]),
-            ("open-folder", ["<Primary><Shift>o"]),
-            ("save", ["<Primary>s"]),
-            ("save-as", ["<Primary><Shift>s"]),
-            ("close-editor", ["<Primary>w"]),
-        ):
-            application.set_accels_for_action(f"win.{action_name}", accelerators)
+    @staticmethod
+    def _register_accelerators(
+        application: Gtk.Application,
+        action_names: tuple[str, ...],
+    ) -> None:
+        for action_name in action_names:
+            accelerators = shortcut_accelerators(action_name)
+            if accelerators:
+                application.set_accels_for_action(
+                    f"win.{action_name}", list(accelerators)
+                )
 
-    """Creates the editing actions and binds their keyboard accelerators.
-    It registers editor commands as window actions, connects them to methods,
-    and associates shortcuts such as Ctrl+Z and Ctrl+F with those action names.
-    """
+    def _install_file_actions(self, application: Gtk.Application) -> None:
+        actions: tuple[tuple[str, Callable[[], None]], ...] = (
+            ("new-file", self.new_file),
+            ("new-text-file", self.new_text_file),
+            ("new-window", self.new_window),
+            ("open-file", self.open_file_dialog),
+            ("open-folder", self.open_folder_dialog),
+            ("save", self.save_current_file),
+            ("save-as", self.save_file_as),
+            ("share", self.share_current_file),
+            ("auto-save-on", lambda: self.set_auto_save(True)),
+            ("auto-save-off", lambda: self.set_auto_save(False)),
+            ("close-editor", self.close_active_editor),
+        )
+        self._install_window_actions(actions)
+        self._register_accelerators(application, tuple(name for name, _ in actions))
+
     def _install_edit_actions(self, application: Gtk.Application) -> None:
         actions: tuple[tuple[str, Callable[[], None]], ...] = (
             ("undo", self.undo),
@@ -1506,46 +1523,54 @@ layout after exiting focus mode. The view menu is updated after
             ("toggle-block-comment", self.toggle_block_comment),
             ("expand-abbreviation", self.expand_abbreviation),
         )
-        for name, callback in actions:
-            action = Gio.SimpleAction.new(name, None)
-            action.connect("activate", lambda _action, _parameter, cb=callback: cb())
-            self.add_action(action)
-
-        for action_name, accelerators in (
-            ("undo", ["<Primary>z"]),
-            ("redo", ["<Primary>y"]),
-            ("cut", ["<Primary>x"]),
-            ("copy", ["<Primary>c"]),
-            ("paste", ["<Primary>v"]),
-            ("find", ["<Primary>f"]),
-            ("replace", ["<Primary>h"]),
-            ("find-in-files", ["<Primary><Shift>f"]),
-            ("replace-in-files", ["<Primary><Shift>h"]),
-            ("toggle-line-comment", ["<Primary>slash"]),
-            ("toggle-block-comment", ["<Primary><Shift>a"]),
-            ("expand-abbreviation", ["Tab"]),
-        ):
-            application.set_accels_for_action(f"win.{action_name}", accelerators)
+        self._install_window_actions(actions)
+        self._register_accelerators(application, tuple(name for name, _ in actions))
 
     def _install_view_actions(self, application: Gtk.Application) -> None:
         actions: tuple[tuple[str, Callable[[], None]], ...] = (
+            ("toggle-editor", self.toggle_editor_visibility),
+            ("toggle-project-explorer", self.toggle_project_explorer),
+            ("toggle-analysis-panel", self.toggle_analysis_panel),
+            ("toggle-fullscreen", self._toggle_fullscreen),
+            ("toggle-focus-mode", self.toggle_focus_mode),
             ("zoom-in", self.zoom_in),
             ("zoom-out", self.zoom_out),
             ("reset-zoom", self.reset_zoom),
-            ("toggle-fullscreen", self._toggle_fullscreen),
         )
-        for name, callback in actions:
-            action = Gio.SimpleAction.new(name, None)
-            action.connect("activate", lambda _action, _param, cb=callback: cb())
-            self.add_action(action)
+        self._install_window_actions(actions)
+        self._register_accelerators(application, tuple(name for name, _ in actions))
 
-        for action_name, accelerators in (
-            ("zoom-in", ["<Primary>plus", "<Primary>equal", "<Primary>KP_Add"]),
-            ("zoom-out", ["<Primary>minus", "<Primary>KP_Subtract"]),
-            ("reset-zoom", ["<Primary>0", "<Primary>KP_0"]),
-            ("toggle-fullscreen", ["F11"]),
-        ):
-            application.set_accels_for_action(f"win.{action_name}", accelerators)
+    def _install_terminal_actions(self, application: Gtk.Application) -> None:
+        actions: tuple[tuple[str, Callable[[], None]], ...] = (
+            ("new-terminal", self.new_terminal),
+            ("split-terminal", self.split_terminal),
+            ("run-active-file", self.run_active_file),
+            ("run-build", self.run_build),
+            ("clear-terminal", self.clear_terminal),
+            ("kill-terminal", self.kill_terminal),
+        )
+        self._install_window_actions(actions)
+        self._register_accelerators(application, tuple(name for name, _ in actions))
+
+    def _install_project_actions(self, application: Gtk.Application) -> None:
+        actions: tuple[tuple[str, Callable[[], None]], ...] = (
+            ("vision", self.show_analysis_panel),
+        )
+        self._install_window_actions(actions)
+        self._register_accelerators(application, tuple(name for name, _ in actions))
+
+    def _install_help_actions(self, application: Gtk.Application) -> None:
+        actions: tuple[tuple[str, Callable[[], None]], ...] = (
+            ("documentation", self.open_documentation),
+            ("shortcuts", self.show_shortcuts_dialog),
+            ("guide", self.show_guide_dialog),
+            ("report-issue", self.report_issue),
+            ("view-source", self.view_source_code),
+            ("check-updates", self.check_for_updates),
+            ("about", self.show_about_dialog),
+        )
+        self._install_window_actions(actions)
+        self._register_accelerators(application, tuple(name for name, _ in actions))
 
     """Creates an in-window Save dialog for a document that needs a destination."""
     def _show_save_dialog(

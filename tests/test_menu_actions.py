@@ -43,7 +43,11 @@ def test_project_menu_vision_opens_analysis_panel() -> None:
     window = DummyWindow()
     menu = ProjectMenuButton(window, window.content_overlay)
 
-    assert menu._items["vision"].get_label() == "Vision"
+    vision_row = menu._items["vision"].get_child()
+    assert isinstance(vision_row, Gtk.Box)
+    vision_title = vision_row.get_first_child()
+    assert isinstance(vision_title, Gtk.Label)
+    assert vision_title.get_text() == "Vision"
     menu.popup()
     menu._items["vision"].emit("clicked")
 

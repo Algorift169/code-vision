@@ -5,6 +5,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from ...app.shortcuts import shortcut_display
 from .overlay_menu import OverlayMenuButton
 
 
@@ -80,43 +81,47 @@ class ViewMenuButton(OverlayMenuButton):
             "Editor",
             self._window.toggle_editor_visibility,
             checked=self._window.editor_visible(),
+            shortcut=shortcut_display("toggle-editor"),
         )
         self._items["project-explorer"] = self._append_action(
             "Project Explorer",
             self._window.toggle_project_explorer,
             checked=self._window.project_explorer_visible(),
+            shortcut=shortcut_display("toggle-project-explorer"),
         )
         self._items["analysis-panel"] = self._append_action(
             "Analysis Panel",
             self._window.toggle_analysis_panel,
             checked=self._window.analysis_panel_visible(),
+            shortcut=shortcut_display("toggle-analysis-panel"),
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._items["fullscreen"] = self._append_action(
             "Toggle Full Screen",
             self._window._toggle_fullscreen,
-            shortcut="F11",
+            shortcut=shortcut_display("toggle-fullscreen"),
         )
         self._items["focus-mode"] = self._append_action(
             "Focus Mode",
             self._window.toggle_focus_mode,
             checked=self._window.focus_mode_active(),
+            shortcut=shortcut_display("toggle-focus-mode"),
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._items["zoom-in"] = self._append_action(
             "Zoom In",
             self._window.zoom_in,
-            shortcut="Ctrl++",
+            shortcut=shortcut_display("zoom-in"),
         )
         self._items["zoom-out"] = self._append_action(
             "Zoom Out",
             self._window.zoom_out,
-            shortcut="Ctrl+-",
+            shortcut=shortcut_display("zoom-out"),
         )
         self._items["reset-zoom"] = self._append_action(
             "Reset Zoom",
             self._window.reset_zoom,
-            shortcut="Ctrl+0",
+            shortcut=shortcut_display("reset-zoom"),
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
 

@@ -5,6 +5,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from ...app.shortcuts import shortcut_display
 from .overlay_menu import OverlayMenuButton
 from .symbolic_icon import create_symbolic_icon
 
@@ -67,27 +68,33 @@ class TerminalMenuButton(OverlayMenuButton):
     def _build_items(self) -> None:
         self._append_action(
             "New Terminal", self._window.new_terminal,
-            shortcut="Ctrl+Shift+`", icon_name="utilities-terminal-symbolic"
+            shortcut=shortcut_display("new-terminal"), icon_name="utilities-terminal-symbolic"
         )
         self._append_action(
             "Split Terminal", self._window.split_terminal,
+            shortcut=shortcut_display("split-terminal"),
             icon_name="view-split-left-right-symbolic"
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._append_action(
             "Run Active File", self._window.run_active_file,
+            shortcut=shortcut_display("run-active-file"),
             icon_name="media-playback-start-symbolic"
         )
         self._append_action(
-            "Run Build", self._window.run_build, icon_name="system-run-symbolic"
+            "Run Build", self._window.run_build,
+            shortcut=shortcut_display("run-build"),
+            icon_name="system-run-symbolic"
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._append_action(
             "Clear Terminal", self._window.clear_terminal,
+            shortcut=shortcut_display("clear-terminal"),
             icon_name="edit-clear-symbolic"
         )
         self._append_action(
             "Kill Terminal", self._window.kill_terminal,
+            shortcut=shortcut_display("kill-terminal"),
             icon_name="process-stop-symbolic"
         )
 

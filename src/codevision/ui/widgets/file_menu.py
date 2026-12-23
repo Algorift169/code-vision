@@ -7,6 +7,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from ...app.shortcuts import shortcut_display
 from .overlay_menu import OverlayMenuButton
 
 
@@ -27,47 +28,56 @@ class FileMenuButton(OverlayMenuButton):
                 overlay.set_measure_overlay(sub, False)
 
     def _build_items(self) -> None:
-        self._items["new-file"] = self._append_action("New File", self._window.new_file)
+        self._items["new-file"] = self._append_action(
+            "New File", self._window.new_file, "new-file"
+        )
         self._items["new-text-file"] = self._append_action(
-            "New Text File", self._window.new_text_file
+            "New Text File", self._window.new_text_file, "new-text-file"
         )
         self._items["new-window"] = self._append_action(
-            "New Window", self._window.new_window
+            "New Window", self._window.new_window, "new-window"
         )
         self._items["open-file"] = self._append_action(
-            "Open File...", self._window.open_file_dialog
+            "Open File...", self._window.open_file_dialog, "open-file"
         )
         self._items["open-folder"] = self._append_action(
-            "Open Folder...", self._window.open_folder_dialog
+            "Open Folder...", self._window.open_folder_dialog, "open-folder"
         )
 
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        self._items["save"] = self._append_action("Save", self._window.save_current_file)
+        self._items["save"] = self._append_action(
+            "Save", self._window.save_current_file, "save"
+        )
         self._items["save-as"] = self._append_action(
-            "Save As...", self._window.save_file_as
+            "Save As...", self._window.save_file_as, "save-as"
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._items["share"] = self._append_action(
-            "Share", self._window.share_current_file
+            "Share", self._window.share_current_file, "share"
         )
 
         self._auto_save_button, auto_box = self._append_submenu("Auto Save")
         self._auto_save_on = self._make_button(
-            "On", lambda: self._window.set_auto_save(True)
+            "On", lambda: self._window.set_auto_save(True), "auto-save-on"
         )
         self._auto_save_off = self._make_button(
-            "Off", lambda: self._window.set_auto_save(False)
+            "Off", lambda: self._window.set_auto_save(False), "auto-save-off"
         )
         auto_box.append(self._auto_save_on)
         auto_box.append(self._auto_save_off)
 
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._items["close-editor"] = self._append_action(
-            "Close Editor", self._window.close_active_editor
+            "Close Editor", self._window.close_active_editor, "close-editor"
         )
 
-    def _append_action(self, label: str, callback: Callable[[], None]) -> Gtk.Button:
-        button = self._make_button(label, callback)
+    def _append_action(
+        self,
+        label: str,
+        callback: Callable[[], None],
+        shortcut_action: str,
+    ) -> Gtk.Button:
+        button = self._make_button(label, callback, shortcut_action)
         self._content.append(button)
         return button
 
@@ -123,14 +133,30 @@ class FileMenuButton(OverlayMenuButton):
         for submenu in self._submenus:
             submenu.set_visible(False)
 
-    def _make_button(self, label: str, callback: Callable[[], None]) -> Gtk.Button:
+    def _make_button(
+        self,
+        label: str,
+        callback: Callable[[], None],
+        shortcut_action: str = "",
+    ) -> Gtk.Button:
         button = Gtk.Button()
         button.set_has_frame(False)
         button.set_halign(Gtk.Align.FILL)
         button.add_css_class("context-menu-item")
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        row.set_hexpand(True)
         title = Gtk.Label(label=label)
         title.set_halign(Gtk.Align.START)
-        button.set_child(title)
+        title.set_hexpand(True)
+        title.set_xalign(0)
+        row.append(title)
+        shortcut = shortcut_display(shortcut_action)
+        if shortcut:
+            shortcut_label = Gtk.Label(label=shortcut)
+            shortcut_label.set_halign(Gtk.Align.END)
+            shortcut_label.add_css_class("muted-label")
+            row.append(shortcut_label)
+        button.set_child(row)
         button.connect("clicked", lambda _button: (self.popdown(), callback()))
         return button
 

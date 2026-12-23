@@ -7,6 +7,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gtk
 
+from ...app.shortcuts import shortcut_display
 from .overlay_menu import OverlayMenuButton
 
 
@@ -19,33 +20,33 @@ class EditMenuButton(OverlayMenuButton):
         self._build_items()
 
     def _build_items(self) -> None:
-        self._items["undo"] = self._append_action("Undo", "Ctrl+Z", self._window.undo)
-        self._items["redo"] = self._append_action("Redo", "Ctrl+Y", self._window.redo)
+        self._items["undo"] = self._append_action("Undo", shortcut_display("undo"), self._window.undo)
+        self._items["redo"] = self._append_action("Redo", shortcut_display("redo"), self._window.redo)
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        self._items["cut"] = self._append_action("Cut", "Ctrl+X", self._window.cut)
-        self._items["copy"] = self._append_action("Copy", "Ctrl+C", self._window.copy)
-        self._items["paste"] = self._append_action("Paste", "Ctrl+V", self._window.paste)
+        self._items["cut"] = self._append_action("Cut", shortcut_display("cut"), self._window.cut)
+        self._items["copy"] = self._append_action("Copy", shortcut_display("copy"), self._window.copy)
+        self._items["paste"] = self._append_action("Paste", shortcut_display("paste"), self._window.paste)
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        self._items["find"] = self._append_action("Find", "Ctrl+F", self._window.find)
+        self._items["find"] = self._append_action("Find", shortcut_display("find"), self._window.find)
         self._items["replace"] = self._append_action(
-            "Replace", "Ctrl+H", self._window.replace
+            "Replace", shortcut_display("replace"), self._window.replace
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._items["find-in-files"] = self._append_action(
-            "Find in Files", "Ctrl+Shift+F", self._window.find_in_files
+            "Find in Files", shortcut_display("find-in-files"), self._window.find_in_files
         )
         self._items["replace-in-files"] = self._append_action(
-            "Replace in Files", "Ctrl+Shift+H", self._window.replace_in_files
+            "Replace in Files", shortcut_display("replace-in-files"), self._window.replace_in_files
         )
         self._content.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
         self._items["toggle-line-comment"] = self._append_action(
-            "Toggle Line Comment", "Ctrl+/", self._window.toggle_line_comment
+            "Toggle Line Comment", shortcut_display("toggle-line-comment"), self._window.toggle_line_comment
         )
         self._items["toggle-block-comment"] = self._append_action(
-            "Toggle Block Comment", "Ctrl+Shift+A", self._window.toggle_block_comment
+            "Toggle Block Comment", shortcut_display("toggle-block-comment"), self._window.toggle_block_comment
         )
         self._items["expand-abbreviation"] = self._append_action(
-            "Emmet: Expand Abbreviation", "Tab", self._window.expand_abbreviation
+            "Emmet: Expand Abbreviation", shortcut_display("expand-abbreviation"), self._window.expand_abbreviation
         )
 
     def _append_action(
