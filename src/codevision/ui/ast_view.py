@@ -56,6 +56,7 @@ class ASTView(Gtk.Box):
         ] = {}
         self._tree_model: Gtk.TreeListModel | None = None
         self._selection: Gtk.SingleSelection | None = None
+        self._tree_scroll_position: tuple[float, float] | None = None
         self._search_matches: tuple[str, ...] = ()
         self._search_index = -1
 
@@ -333,6 +334,11 @@ class ASTView(Gtk.Box):
         factory.connect("bind", self._bind_list_item)
         list_view = Gtk.ListView.new(selection, factory)
         list_view.add_css_class("ast-tree")
+        list_view.set_focusable(False)
+        tree_press = Gtk.GestureClick.new()
+        tree_press.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        tree_press.connect("pressed", self._on_tree_pressed)
+        list_view.add_controller(tree_press)
         self.tree_scroller.set_child(list_view)
         self._tree_model = tree_model
         self._selection = selection
@@ -418,9 +424,25 @@ class ASTView(Gtk.Box):
         if item.node.has_error or item.node.is_missing:
             label.add_css_class("ast-error-node")
 
+    def _on_tree_pressed(
+        self,
+        _gesture: Gtk.GestureClick | None,
+        _press_count: int,
+        _x: float,
+        _y: float,
+    ) -> None:
+        horizontal = self.tree_scroller.get_hadjustment()
+        vertical = self.tree_scroller.get_vadjustment()
+        self._tree_scroll_position = (
+            horizontal.get_value(),
+            vertical.get_value(),
+        )
+
     def _on_selection_changed(
         self, selection: Gtk.SingleSelection, _property: GObject.ParamSpec
     ) -> None:
+        scroll_position = self._tree_scroll_position
+        self._tree_scroll_position = None
         if self._all_nodes_selected:
             self._all_nodes_selected = False
             self._update_ast_selection_style()
@@ -434,6 +456,19 @@ class ASTView(Gtk.Box):
             self._navigate_button.set_sensitive(
                 item.node.location.has_range and self._on_source_navigate is not None
             )
+        if scroll_position is not None:
+            GLib.idle_add(
+                self._restore_tree_scroll_position,
+                scroll_position[0],
+                scroll_position[1],
+            )
+
+    def _restore_tree_scroll_position(
+        self, horizontal_value: float, vertical_value: float
+    ) -> bool:
+        self.tree_scroller.get_hadjustment().set_value(horizontal_value)
+        self.tree_scroller.get_vadjustment().set_value(vertical_value)
+        return GLib.SOURCE_REMOVE
 
     def _expand_all(self, _button: Gtk.Button) -> None:
         model = self._tree_model
@@ -534,6 +569,7 @@ class ASTView(Gtk.Box):
                 for node in nodes
                 if query in node.source_text.casefold()
             )
+        self._tree_scroll_position = None
         self._search_matches = matches
         self._search_index = 0 if matches else -1
         self._match_count.set_text(

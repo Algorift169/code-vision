@@ -99,6 +99,17 @@ def test_space_menu_has_all_requested_toolbar_buttons() -> None:
         Gtk.PolicyType.AUTOMATIC,
     )
 
+    panel.select_section("Space")
+    assert panel.views_scroller.get_policy() == (
+        Gtk.PolicyType.AUTOMATIC,
+        Gtk.PolicyType.NEVER,
+    )
+    panel.select_section("AST")
+    assert panel.views_scroller.get_policy() == (
+        Gtk.PolicyType.AUTOMATIC,
+        Gtk.PolicyType.AUTOMATIC,
+    )
+
     pen_button = space.tool_buttons["Pen"]
     pen_button.set_active(True)
     assert space.pen.enabled

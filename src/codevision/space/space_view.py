@@ -587,7 +587,6 @@ class SpaceView(Gtk.Box):
     ) -> None:
         if press_count != 1:
             return
-        self.board.grab_focus()
         self._clear_text_box_highlight()
         if not self.tool_buttons["Text Box"].get_active():
             return
@@ -851,8 +850,6 @@ class SpaceView(Gtk.Box):
     def _on_toolbar_button_clicked(self, button: Gtk.Widget) -> None:
         self._clear_text_box_highlight()
         label = getattr(button, "get_label", lambda: None)()
-        if label not in ("Zoom In", "Zoom Out"):
-            self.board.grab_focus()
         if label == "Export":
             root = self.get_root()
             if not isinstance(root, Gtk.Window):

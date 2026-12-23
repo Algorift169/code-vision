@@ -1,3 +1,8 @@
+import gi
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib, Gtk
+
 from codevision.parser import SourceParser
 from codevision.ui.analysis_panel import AnalysisPanel
 from codevision.ui.ast_view import ASTView
@@ -65,3 +70,34 @@ def test_ast_view_empty_source_state_is_clear() -> None:
 
     assert view.content_stack.get_visible_child_name() == "state"
     assert view._state_label.get_text() == "No source editor is active."
+
+
+def test_ast_selection_restores_tree_scroll_position() -> None:
+    view = ASTView()
+    result = SourceParser().parse(
+        "int main() { int value = 1; return value; }", language="c"
+    )
+    view._apply_result(0, "test-source", result)
+    assert view._tree_model is not None
+    assert view._selection is not None
+    list_view = view.tree_scroller.get_child()
+    assert isinstance(list_view, Gtk.ListView)
+    assert not list_view.get_focusable()
+
+    horizontal = view.tree_scroller.get_hadjustment()
+    vertical = view.tree_scroller.get_vadjustment()
+    horizontal.set_upper(1000.0)
+    vertical.set_upper(1000.0)
+    horizontal.set_value(40.0)
+    vertical.set_value(120.0)
+    view._on_tree_pressed(None, 1, 0.0, 0.0)
+
+    horizontal.set_value(500.0)
+    vertical.set_value(700.0)
+    view._selection.set_selected(0)
+    view._on_selection_changed(view._selection, None)
+    while GLib.MainContext.default().pending():
+        GLib.MainContext.default().iteration(False)
+
+    assert horizontal.get_value() == 40.0
+    assert vertical.get_value() == 120.0

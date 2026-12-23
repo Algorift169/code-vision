@@ -183,6 +183,7 @@ class AnalysisPanel(Gtk.Box):
         views_scroller.set_hexpand(True)
         views_scroller.set_vexpand(True)
         views_scroller.set_child(self.views)
+        self.views_scroller = views_scroller
         self.append(views_scroller)
         self.select_section(SECTIONS[0])
 
@@ -298,6 +299,15 @@ class AnalysisPanel(Gtk.Box):
             return
         self.current_section = section
         self.views.set_visible_child(self._section_placeholders[section])
+        if section == "Space":
+            self.views_scroller.set_policy(
+                Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.NEVER
+            )
+            self.views_scroller.get_vadjustment().set_value(0)
+        else:
+            self.views_scroller.set_policy(
+                Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC
+            )
         if section == "Dependency" and self._dependency_root_dirty:
             self._dependency_root_dirty = False
             dependency_view = self._section_placeholders.get("Dependency")
